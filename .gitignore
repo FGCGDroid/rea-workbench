@@ -1,0 +1,21 @@
+node_modules/
+.npm-cache/
+.tmp-auth-home/
+.tmp-*/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.venv/
+
+# 本地分析产物：保留在工作区，不进入仓库
+/lnk_*.py
+/dbcount.py
+/mid*.py
+/pe_lnk.py
+/tracker.py
+/verify_license.cjs
+/远程防控_LNK_分析报告.md
+/lnk_report.txt
