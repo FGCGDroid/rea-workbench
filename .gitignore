@@ -1,5 +1,7 @@
 node_modules/
 .npm-cache/
+dist/
+*.user-backup-*
 .tmp-auth-home/
 .tmp-*/
 *.log
