@@ -2,6 +2,7 @@ node_modules/
 .npm-cache/
 dist/
 *.user-backup-*
+rea-workbench/cordis.patch.yml.*
 .tmp-auth-home/
 .tmp-*/
 *.log

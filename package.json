@@ -5,7 +5,8 @@
   "description": "Test harness for the rea-workbench DSH bundle",
   "type": "module",
   "scripts": {
-    "test": "node tests/host-smoke.mjs && node tests/client-render.mjs && node tests/preset-yaml.mjs"
+    "test": "node tests/host-smoke.mjs && node tests/client-render.mjs && node tests/preset-yaml.mjs",
+    "publish:upload": "node tools/publish-upload.mjs"
   },
   "devDependencies": {
     "yaml": "^2.8.1"

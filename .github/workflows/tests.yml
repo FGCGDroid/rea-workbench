@@ -22,3 +22,5 @@ jobs:
         env:
           DSH_PROFILE_DIR: ${{ github.workspace }}
         run: node tests/preset-yaml.mjs
+      - name: Publish script syntax
+        run: node --check tools/publish-upload.mjs
