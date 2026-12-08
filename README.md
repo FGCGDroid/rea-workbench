@@ -36,6 +36,11 @@ git clone https://github.com/FGCGDroid/rea-workbench.git
 
 然后重启/重载 DSH，新建会话时选择「逆向分析模式」。详细说明见 [rea-workbench/README.md](rea-workbench/README.md)。
 
+## 下载
+
+- 最新编译包：[Releases · v1.2.1](https://github.com/FGCGDroid/rea-workbench/releases/tag/v1.2.1)（`local-rea-workbench-1.2.1.tgz`）
+- 源码：`git clone https://github.com/FGCGDroid/rea-workbench.git`
+
 ## 使用
 
 1. 新建会话，选择「逆向分析模式」。
