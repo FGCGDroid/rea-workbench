@@ -14,7 +14,7 @@
 | 容器解包 | PyInstaller/ASAR 自动 | 清单 + `extract_artifact`（手动） | 保持 |
 | .NET | BSJB/CIL 解码 | REA managed 工具 | 保持 |
 | 多宿主 | DSH/Claude/Antigravity/Codex | 仅 DSH | 不做 |
-| 工具面 | 44 | 31 个动作 + 207 个 REA 工具 | 保持 |
+| 工具面 | 44 | 33 个动作 + 207 个 REA 工具 | 保持 |
 | 技能 | 8 | **19** | 新增 crypto/protocol/patch-and-sign |
 | 安装 | 413 MB 自包含 | 106 KB npm tgz | 保持 |
 | 许可 | CC BY-NC-SA 4.0 | MIT | 不同 |

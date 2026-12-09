@@ -94,7 +94,7 @@ node tools/gen-compat.mjs
 - **证据导出**：调用 REA `export_evidence_bundle` 把当前会话的证据包写到指定路径。
 - **活动记录**：记录每次 REA 调用的操作、耗时、成功/失败和证据 ID，便于回溯。
 - **双语界面**：中文/英文资源，自动跟随 Harness 语言；只使用 Harness 主题 token，支持明暗主题。
-- **模型工具**：`rea_workbench` 提供 `status / open / overview / procedures / strings / function / xrefs / call_graph / segments / names / bytes / search_bytes / report / close / mode / modes / catalog / invoke` 动作。`catalog` 返回工具目录，`invoke` 以 `{ tool, arguments, confirm }` 调用其中任意工具；`mode` 只读地返回创造模式状态；`modes` 列出 Harness 已注册的 Agent 模式（含挂载失败诊断，用来排查“模式没出现”）。
+- **模型工具**：`rea_workbench` 提供 `status / open / overview / procedures / strings / function / cfg / xrefs / call_graph / segments / names / bytes / search_bytes / report / close / mode / modes / catalog / invoke`，以及 `recipe / diff_functions / coverage / deep_scan / deep_rows / ledger / readiness / evidence_view / unknowns / unknown_record / analyze_batch / annotate_plan / annotate_apply / authorization`。`catalog` 返回工具目录，`invoke` 以 `{ tool, arguments, confirm }` 调用其中任意工具；`mode` 只读地返回创造模式状态；`modes` 列出 Harness 已注册的 Agent 模式（含挂载失败诊断，用来排查“模式没出现”）。
 
 ## 安装
 
