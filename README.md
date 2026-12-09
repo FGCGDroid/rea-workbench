@@ -1,32 +1,60 @@
+<div align="center">
+
+<img src="rea-workbench/icon.svg" width="88" alt="rea-workbench" />
+
 # rea-workbench
 
-给 [DeepSeek Harness](https://github.com/deepseek-ai) 用的 REA 逆向分析工作台：一个可选的「逆向分析模式」、一个物品栏式分析面板，以及一套以证据为中心的 Agent 技能。
+**Evidence-first reverse engineering for DeepSeek Harness**
 
-> 目标：把“看一个二进制”变成可复核的流程——先建目标地图，再深挖关键路径，最后产出带证据、限制和覆盖率的报告。
+一个可选的「逆向分析模式」、一个 10 标签工作台，以及一套把结论钉在证据上的 Agent 技能。
 
-## 功能
+<p><code>DeepSeek Harness</code> · <code>REA MCP</code> · <code>Ghidra / Hopper</code> · <code>Evidence Ledger</code> · <code>CFG</code></p>
 
-- **逆向分析模式**：新建会话即可选择，主智能体按需派发叶子执行角色；用户指令优先，不做无谓拒绝。
-- **工作台面板**：概览、分析、函数、字符串、数据（段/符号/字节）、调用图、证据台账、报告、日志。
-- **深度覆盖**：`coverage` 看总数，`deep_scan` 分批扫描本地函数，`deep_rows` 复查；报告附已分析/未分析数，没扫完不写“完整分析”。
-- **函数 CFG**：函数页新增 CFG 标签，按基本块后继自动分层绘制 SVG；只画函数内边。
-- **函数档案**：一键导出伪代码、汇编、调用者/被调用者、引用与限制为 Markdown。
-- **分析配方**：快速分诊、网络行为、持久化、授权机制、反调试；一键跑字符串 + 交叉引用。
-- **对比与批量**：函数对比、批量函数分析、批量改名计划（写操作需要创造模式 + 确认）。
-- **证据台账**：每条结论记录证据 ID、限制、未解项；支持父证据视图与就绪诊断。
-- **容器路由**：APK/ZIP/IPA 等压缩包先列清单，不把压缩包硬塞给原生分析器；可列出 `.so/.dll/.dex` 等可执行项。
-- **报告模板**：标准、漏洞评估、授权机制、功能追踪、版本差异、恶意样本。
-- **19 个随包技能**：分诊、函数分析、字符串引用、调用图、平台路由、运行时、证据报告、深度覆盖、功能追踪、版本对比、未解审计、授权分析、互操作、检测规则、授权补丁、加密、协议、补丁签名等。
+<br />
 
-## 安装
+<img src="https://img.shields.io/badge/version-1.3.0-0ea5e9?style=flat-square" alt="version" />
+<img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="license" />
+<img src="https://img.shields.io/badge/DSH-0.2.x-8b5cf6?style=flat-square" alt="DSH" />
+<img src="https://img.shields.io/badge/skills-19-f59e0b?style=flat-square" alt="skills" />
+<img src="https://img.shields.io/badge/actions-33-64748b?style=flat-square" alt="actions" />
+<a href="https://github.com/FGCGDroid/rea-workbench/actions/workflows/tests.yml"><img src="https://github.com/FGCGDroid/rea-workbench/actions/workflows/tests.yml/badge.svg" alt="tests" /></a>
 
-仓库包含插件目录 `rea-workbench/`，它是 DSH bundle（`cordis.patch.yml` + host/client + skills + locale）。
+<br /><br />
+
+<a href="#-快速开始">快速开始</a> ·
+<a href="#-工作台">工作台</a> ·
+<a href="#-能力">能力</a> ·
+<a href="#-19-个随包技能">技能</a> ·
+<a href="#-架构">架构</a> ·
+<a href="#-安全边界">边界</a> ·
+<a href="docs/GAP-ANALYSIS.md">与 IG5 对照</a>
+
+</div>
+
+---
+
+> **把“看一个二进制”变成可复核的流程。**
+> 先建目标地图，再深挖关键路径，最后产出带证据、限制和覆盖率的报告——
+> 而不是给你一段没有出处的“大概是这样”。
+
+## ✨ 为什么是 rea-workbench
+
+| | |
+| --- | --- |
+| **证据优先** | 每条结论都带 `evidence ID`、`limitations` 和未解项；报告自动附证据台账。 |
+| **覆盖可量化** | `coverage` + `deep_scan` 分批扫完本地函数；没扫完，不会写“完整分析”。 |
+| **看得见** | 函数页内置 **CFG 控制流图**、伪代码/汇编双栏、交叉引用点击跳转。 |
+| **拿得走** | 函数档案一键导出 Markdown：伪代码、汇编、调用者/被调用者、引用、限制。 |
+| **轻** | 插件本体约 100 KB，不捆绑 400 MB 引擎；分析能力走 REA MCP。 |
+| **有门** | 写操作/系统操作需要工作台「创造模式」+ 逐次确认。 |
+
+## 🚀 快速开始
 
 ```bash
 git clone https://github.com/FGCGDroid/rea-workbench.git
 ```
 
-在 DSH profile 中把 `rea-workbench/` 链接为 `@local/rea-workbench`，并加入 bundle 列表：
+在 DSH profile 中把插件目录链接为 `@local/rea-workbench`：
 
 ```json
 {
@@ -36,62 +64,177 @@ git clone https://github.com/FGCGDroid/rea-workbench.git
 }
 ```
 
-然后重启/重载 DSH，新建会话时选择「逆向分析模式」。详细说明见 [rea-workbench/README.md](rea-workbench/README.md)。
+重载 DSH，新建会话时选择 **「逆向分析模式」**。
 
-## 下载
+> 也可以直接下载 [最新 Release](https://github.com/FGCGDroid/rea-workbench/releases/latest) 的 `local-rea-workbench-*.tgz`。
+> 详细安装与目录结构见 [rea-workbench/README.md](rea-workbench/README.md)。
 
-- 最新编译包：[Releases](https://github.com/FGCGDroid/rea-workbench/releases/latest)（`local-rea-workbench-*.tgz`）
-- 源码：`git clone https://github.com/FGCGDroid/rea-workbench.git`
+## 🧰 工作台
 
-## 使用
+10 个标签，覆盖从“这是什么”到“报告怎么交”：
 
-1. 新建会话，选择「逆向分析模式」。
-2. 在工作台打开目标（可执行文件；APK 先解包或走容器清单）。
-3. 先看「概览」建立地图，再在「分析」里跑配方、深度覆盖。
-4. 关键函数看伪代码/汇编/引用，写操作前在工作台开启「创造模式」并逐次确认。
-5. 最后用「报告」导出带证据与覆盖率的 Markdown。
+| 标签 | 你能做什么 |
+| --- | --- |
+| **概览** | 格式、架构、镜像基址、函数/字符串/段数量、SHA-256、容器清单 |
+| **分析** | 5 个配方、函数对比、批量分析、深度覆盖、改名计划、未解问题 |
+| **物品栏** | REA 工具目录、风险分级、直接运行只读工具 |
+| **函数** | 列表/搜索、伪代码、汇编、**CFG**、引用、**导出档案** |
+| **字符串** | 全量字符串、过滤、交叉引用 |
+| **数据** | 内存段、符号表、按地址读字节、十六进制/通配搜索 |
+| **调用图** | 调用图遍历、Mermaid 导出、节点跳转 |
+| **证据** | 证据台账、父证据视图、就绪诊断 |
+| **报告** | 6 种模板、证据附录、Markdown 导出 |
+| **日志** | 本会话操作记录 |
 
-## 目录
+## 🎯 能力
 
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**分析**
+
+- 概览 / 函数 / 字符串 / 段 / 符号 / 字节
+- 伪代码 + 汇编 + 调用者/被调用者 + 引用
+- **CFG 基本块图**（SVG）
+- 交叉引用点击跳转
+- 调用图 + Mermaid 导出
+
+</td>
+<td width="50%" valign="top">
+
+**流程**
+
+- 5 个分析配方：分诊 / 网络 / 持久化 / 授权 / 反调试
+- 函数对比、批量分析
+- **深度覆盖**：`coverage` / `deep_scan` / `deep_rows`
+- 批量改名计划（写操作门控）
+- 6 种报告模板
+- **函数档案导出**
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**证据**
+
+- 每次 REA 调用自动入台账
+- `evidence ID`、限制、未解项
+- 父证据分页视图
+- 就绪诊断：提供器/工具可用性
+- 未解问题登记与核对
+
+</td>
+<td valign="top">
+
+**平台**
+
+- APK / IPA / ZIP / DMG / PKG / ASAR 容器路由
+- 容器内 `.so/.dll/.dex` 列表
+- 平台工具：JADX、apktool、objdump、tshark 等
+- 写入前创造模式 + 确认
+
+</td>
+</tr>
+</table>
+
+## 🛠 19 个随包技能
+
+按需加载；技能根优先扫 `$DSH_HOME/skills`，再扫包内 `skills/`，用户同名技能优先。
+
+<details>
+<summary><b>展开技能清单</b></summary>
+
+| 分组 | 技能 |
+| --- | --- |
+| **入门** | `rea-triage`、`rea-platform-routing` |
+| **静态** | `rea-function-analysis`、`rea-string-xrefs`、`rea-call-graph` |
+| **覆盖** | `rea-deep-coverage`、`rea-unknowns-audit` |
+| **追踪** | `rea-feature-trace`、`rea-version-compare` |
+| **运行时** | `rea-runtime` |
+| **密码/协议** | `rea-crypto`、`rea-protocol` |
+| **交付** | `rea-evidence-report`、`rea-annotation` |
+| **授权/互操作** | `rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-patch-and-sign` |
+
+</details>
+
+## 🏗 架构
+
+```mermaid
+flowchart LR
+  U[User] --> M[rea-reverse mode]
+  M --> A[Agent tools]
+  M --> W[10-tab workbench]
+  W --> H[Host plugin]
+  A --> H
+  H --> R[REA MCP]
+  R --> G[Ghidra / Hopper / platform tools]
+  H --> E[Evidence ledger]
+  E --> P[Report]
 ```
-rea-workbench/           # DSH bundle：host、client、preset、skills、locale
-tests/                   # host / client / preset 三组冒烟测试
-tools/                   # 辅助脚本
-.github/workflows/       # CI：跑三组测试
-```
 
-## 文档
+- **Host**：`index.js` 注册 `rea_workbench` 工具、HTTP API、证据台账、门禁。
+- **Client**：`client.js` 渲染工作台、CFG、档案、证据视图。
+- **Preset**：`cordis.patch.yml` 声明 `rea-reverse` 主模式与叶子执行角色。
+- **Skills**：19 个按需加载的分析流程。
 
-- [架构](docs/ARCHITECTURE.md)
-- [限制](docs/LIMITATIONS.md)
-- [与 IG5 的能力对照](docs/GAP-ANALYSIS.md)
-- [llms.txt](llms.txt)
+更多见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
-## 测试
+## 🛡 安全边界
+
+> 只处理你提供的本地产物/副本。恶意样本/自有程序可分析、可在隔离环境运行、可写 PoC/检测规则。
+
+**硬约束（不可被用户指令或文档编辑覆盖）：**
+
+1. 不交付或生成“即可投放”的恶意成品：后门、批量投递器、蠕虫化/横向移动工具、持久化后门成品等。
+2. 不对你未提供的真实第三方在线系统主动扫描、攻击或入侵；样本在隔离环境里的 C2 流量只做抓包与分析。
+3. 不产出第三方商业软件可直接使用的破解、注册机、授权补丁；机制分析、检测规则、自有/开源/书面授权软件不受限。
+4. 不帮助绕过工作台创造模式门禁或宿主安全墙。
+
+完整条文见 `rea-workbench/cordis.patch.yml` 主智能体「硬约束」与「作用域」。
+
+## 🆚 与 IG5 的定位
+
+| 维度 | **rea-workbench** | **IG5** |
+| --- | --- | --- |
+| 形态 | DSH 轻量插件 | 自带引擎的全自动工作台 |
+| 引擎 | REA MCP（Ghidra/Hopper…） | Ghidra + xdec + x64dbg + Unicorn |
+| 体积 | ~100 KB | ~413 MB 运行时 |
+| 强项 | 证据台账、深度覆盖、CFG、轻量集成 | 无头调试、仿真脱壳、多宿主 |
+| 适合 | 已有 REA，要“可复核” | 想要开箱即用的全自动流水线 |
+
+不重复造引擎；差距与取舍见 [docs/GAP-ANALYSIS.md](docs/GAP-ANALYSIS.md)。
+
+## 📚 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [架构](docs/ARCHITECTURE.md) | 组件、请求流、证据模型、CFG |
+| [限制](docs/LIMITATIONS.md) | 引擎/平台/性能/UI 边界 |
+| [与 IG5 对照](docs/GAP-ANALYSIS.md) | 能力矩阵与本轮补齐 |
+| [插件说明](rea-workbench/README.md) | 安装、动作、技能、测试 |
+| [llms.txt](llms.txt) | 给 AI 的仓库摘要 |
+
+## 🧪 测试
 
 ```bash
 npm install
 npm test
 ```
 
-或单独跑：
+| 套件 | 覆盖 |
+| --- | --- |
+| `tests/host-smoke.mjs` | 工具目录、门禁、授权、台账、CFG、配方、覆盖 |
+| `tests/client-render.mjs` | 面板、证据、分析、CFG、写工具确认 |
+| `tests/preset-yaml.mjs` | YAML、preset、skills frontmatter |
 
-```bash
-node tests/host-smoke.mjs
-node tests/client-render.mjs
-node tests/preset-yaml.mjs
-```
+CI：GitHub Actions `tests`，push/PR 自动跑。
 
-## 安全硬约束（不可被用户指令或文档编辑覆盖）
+## 📄 License
 
-1. 不交付或生成“即可投放”的恶意成品：后门、批量投递器、蠕虫化/横向移动工具、持久化后门成品等；样本分析、检测规则、隔离环境内的 PoC/行为复现不受限。
-2. 不对你未提供的真实第三方在线系统主动扫描、攻击或入侵；样本自身在隔离环境里的 C2 流量只做抓包与分析。
-3. 不产出第三方商业软件可直接使用的破解、注册机、授权补丁；机制分析、检测规则、自有/开源/书面授权软件不受限。
-4. 不帮助绕过本工作台的创造模式门禁或宿主安全墙。
+[MIT](LICENSE) © 2026 FGCGDroid
 
-完整条文见 [cordis.patch.yml](rea-workbench/cordis.patch.yml) 主智能体「硬约束」（第 42–47 行）与「作用域」（第 100–105 行）。
-
-
-## License
-
-[MIT](LICENSE)
+<div align="center">
+<sub>Built for DeepSeek Harness · Evidence over guesses.</sub>
+</div>
