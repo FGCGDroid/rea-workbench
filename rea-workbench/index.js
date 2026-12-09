@@ -1589,6 +1589,37 @@ async function recordUnknownFor(ctx, state, request) {
   return { op: 'unknown_record', data: result.data, evidenceId: result.evidenceId }
 }
 
+async function getFunctionCfg(ctx, state, request) {
+  await requireOpen(ctx, state)
+  if (isContainerTarget(state)) {
+    throw new WorkbenchError('CONTAINER_TARGET', '容器目标不支持函数 CFG；请先解包出可执行文件。')
+  }
+  const procedure = asString(request.procedure).trim()
+  if (procedure === '') throw new WorkbenchError('INVALID_ARGS', '需要 procedure（函数名或地址）。')
+  const result = await callRea(ctx, state, 'analyze_function', { procedure }, { timeoutMs: 120_000 })
+  const data = result.data && typeof result.data === 'object' ? result.data : {}
+  const info = data.procedure && typeof data.procedure === 'object' ? data.procedure : {}
+  const blocks = Array.isArray(data.basic_blocks)
+    ? data.basic_blocks
+      .filter((block) => block && typeof block === 'object')
+      .map((block) => ({
+        start: asString(block.start),
+        end: asString(block.end),
+        successors: Array.isArray(block.successors) ? block.successors.filter((item) => typeof item === 'string') : [],
+      }))
+    : []
+  return {
+    op: 'cfg',
+    procedure: asString(info.address) || procedure,
+    name: asString(info.name),
+    entry: asString(info.address) || procedure,
+    blocks,
+    evidenceId: result.evidenceId,
+    limitations: result.limitations,
+    limitationsZh: result.limitationsZh,
+  }
+}
+
 async function analyzeBatch(ctx, state, request) {
   await requireOpen(ctx, state)
   const procedures = Array.isArray(request.procedures)
@@ -2141,6 +2172,9 @@ async function handle(ctx, state, request, caller = 'ui') {
   if (op === 'analyze_batch') {
     return { op: 'analyze_batch', ...(await analyzeBatch(ctx, state, request)) }
   }
+  if (op === 'cfg') {
+    return { op: 'cfg', ...(await getFunctionCfg(ctx, state, request)) }
+  }
   if (op === 'coverage') {
     return { op: 'coverage', ...(await deepCoverage(ctx, state)) }
   }
@@ -2322,8 +2356,8 @@ function toolDefinition(ctx, state) {
       properties: {
         action: {
           type: 'string',
-          enum: ['status', 'open', 'overview', 'procedures', 'strings', 'function', 'xrefs', 'call_graph', 'segments', 'names', 'bytes', 'search_bytes', 'report', 'close', 'mode', 'modes', 'ledger', 'readiness', 'evidence_view', 'recipe', 'diff_functions', 'unknowns', 'unknown_record', 'analyze_batch', 'coverage', 'deep_scan', 'deep_rows', 'annotate_plan', 'annotate_apply', 'authorization', 'catalog', 'invoke'],
-          description: '要执行的分析动作。catalog 列出 REA 工具目录；invoke 调用目录中的某个工具；mode 读取创造模式状态；modes 列出 Harness 已注册的 Agent 模式（含挂载失败诊断）；ledger 读取本次会话的证据台账（证据 ID、限制、未解项）；readiness 读取 REA 会话/提供器/工具可用性；evidence_view 用证据 ID 查看父证据视图（默认 summary）；recipe 跑内置分析配方；diff_functions 对比两个函数；unknowns/unknown_record 未解问题；analyze_batch 批量函数分析；coverage 读取深度覆盖进度；deep_scan 扫描下一批函数并记录证据；deep_rows 读取已扫描函数表；annotate_plan/annotate_apply 批量改名计划与应用（写操作需要创造模式）；authorization 读取用户在工作台填写的授权范围声明（补丁流程用）。',
+          enum: ['status', 'open', 'overview', 'procedures', 'strings', 'function', 'cfg', 'xrefs', 'call_graph', 'segments', 'names', 'bytes', 'search_bytes', 'report', 'close', 'mode', 'modes', 'ledger', 'readiness', 'evidence_view', 'recipe', 'diff_functions', 'unknowns', 'unknown_record', 'analyze_batch', 'coverage', 'deep_scan', 'deep_rows', 'annotate_plan', 'annotate_apply', 'authorization', 'catalog', 'invoke'],
+          description: '要执行的分析动作。catalog 列出 REA 工具目录；invoke 调用目录中的某个工具；mode 读取创造模式状态；modes 列出 Harness 已注册的 Agent 模式（含挂载失败诊断）；ledger 读取本次会话的证据台账（证据 ID、限制、未解项）；readiness 读取 REA 会话/提供器/工具可用性；evidence_view 用证据 ID 查看父证据视图（默认 summary）；recipe 跑内置分析配方；diff_functions 对比两个函数；cfg 取单个函数的基本块与后继边（用于 CFG 视图）；unknowns/unknown_record 未解问题；analyze_batch 批量函数分析；coverage 读取深度覆盖进度；deep_scan 扫描下一批函数并记录证据；deep_rows 读取已扫描函数表；annotate_plan/annotate_apply 批量改名计划与应用（写操作需要创造模式）；authorization 读取用户在工作台填写的授权范围声明（补丁流程用）。',
         },
         path: { type: 'string', description: 'open 动作的目标文件路径；支持绝对路径、相对路径或 PATH 中的文件名。' },
         format: { type: 'string', description: 'open 动作的格式；默认 auto。raw-binary 需要同时提供 architecture 和 entry_point。' },
@@ -2399,6 +2433,7 @@ function toolDefinition(ctx, state) {
         else if (action === 'unknowns') result = await handle(ctx, state, { op: 'unknowns', status: args.status, severity: args.severity, domain: args.domain, offset: args.offset, limit: args.limit }, 'agent')
         else if (action === 'unknown_record') result = await handle(ctx, state, { op: 'unknown_record', question: args.question, severity: args.severity, domain: args.domain }, 'agent')
         else if (action === 'analyze_batch') result = await handle(ctx, state, { op: 'analyze_batch', procedures: args.procedures }, 'agent')
+        else if (action === 'cfg') result = await handle(ctx, state, { op: 'cfg', procedure: args.procedure }, 'agent')
         else if (action === 'coverage') result = await handle(ctx, state, { op: 'coverage' }, 'agent')
         else if (action === 'deep_scan') result = await handle(ctx, state, { op: 'deep_scan', limit: args.limit, includeExternal: args.includeExternal === true }, 'agent')
         else if (action === 'deep_rows') result = await handle(ctx, state, { op: 'deep_rows', query: args.query, offset: args.offset, limit: args.limit }, 'agent')

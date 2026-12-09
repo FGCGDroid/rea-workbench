@@ -1,0 +1,45 @@
+# rea-workbench
+
+> DeepSeek Harness 上的 REA 逆向分析模式与工作台：证据台账、深度覆盖、函数 CFG、19 个技能。
+> Repo: https://github.com/FGCGDroid/rea-workbench
+
+## 是什么
+
+- DSH agent 模式：`rea-reverse`（主） + `rea-reverse-worker`（叶子）
+- 可视化工作台：概览 / 分析 / 函数 / 字符串 / 数据 / 调用图 / 证据 / 报告 / 日志
+- 通过 REA MCP 调用 Ghidra 等后端，不内置调试器/仿真器
+- 每条结论带 evidence ID、限制与未解项
+
+## 工具入口
+
+- `rea_workbench action=status|open|overview|procedures|strings|function|cfg|xrefs|call_graph|segments|names|bytes|search_bytes|report|close`
+- 批量/对比：`analyze_batch`、`diff_functions`、`coverage`、`deep_scan`、`deep_rows`
+- 证据：`ledger`、`evidence_view`、`readiness`、`unknowns`、`unknown_record`
+- 写操作：`annotate_plan`、`annotate_apply`（需要创造模式 + 确认）
+- 细粒度能力：`mcp__rea__*`（先 `action=catalog`）
+
+## 技能
+
+`rea-triage`、`rea-function-analysis`、`rea-string-xrefs`、`rea-call-graph`、`rea-platform-routing`、`rea-annotation`、`rea-runtime`、`rea-evidence-report`、`rea-deep-coverage`、`rea-feature-trace`、`rea-version-compare`、`rea-unknowns-audit`、`rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-crypto`、`rea-protocol`、`rea-patch-and-sign`
+
+## 安装
+
+```bash
+git clone https://github.com/FGCGDroid/rea-workbench.git
+```
+
+在 DSH profile 中把 `rea-workbench/` 链接为 `@local/rea-workbench`，重启后在新建会话选择「逆向分析模式」。
+
+## 边界
+
+- 只处理用户提供的本地产物/副本；不攻击未提供的真实第三方在线系统。
+- 恶意样本/自有程序可分析、可在隔离环境运行、可写 PoC/检测规则。
+- 不交付可投放的后门/投递器/蠕虫/横向移动工具成品。
+- 不产出第三方商业软件可直接使用的破解/注册机/授权补丁；自有/开源/书面授权软件可打补丁。
+
+## 测试
+
+```bash
+npm install
+npm test
+```

@@ -6,7 +6,7 @@
 
 - **逆向分析模式**（`rea-reverse`）：主智能体人设 + 随包技能 + REA 工具。工作流是五段式：分诊 → 地图 → 深挖 → 验证 → 交付；硬约束是“地址/函数名/调用关系必须来自工具结果”，并区分 observed / derived / inferred。
 - **逆向分析执行角色**（`rea-reverse-worker`）：由主会话用 `subagent` 派发的**叶子**角色，只做任务指定的分析（批量静态分析、平台解析、运行时观察），不委派、不做写操作。DSH 的预设声明没有隐藏标记，所以它也会出现在模式列表里——**请不要手动选择它**。
-- **随包技能**：`rea-triage`、`rea-function-analysis`、`rea-string-xrefs`、`rea-call-graph`、`rea-platform-routing`、`rea-annotation`、`rea-runtime`、`rea-evidence-report`、`rea-deep-coverage`、`rea-feature-trace`、`rea-version-compare`、`rea-unknowns-audit`、`rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`（16 个）。技能根优先扫 `$DSH_HOME/skills`，再扫包内 `skills/`，用户自己的同名技能优先。
+- **随包技能**：`rea-triage`、`rea-function-analysis`、`rea-string-xrefs`、`rea-call-graph`、`rea-platform-routing`、`rea-annotation`、`rea-runtime`、`rea-evidence-report`、`rea-deep-coverage`、`rea-feature-trace`、`rea-version-compare`、`rea-unknowns-audit`、`rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-crypto`、`rea-protocol`、`rea-patch-and-sign`（19 个）。技能根优先扫 `$DSH_HOME/skills`，再扫包内 `skills/`，用户自己的同名技能优先。
 - **与创造模式的关系**：改名/注释/书签等写操作、调试器/浏览器/设备等系统操作，只有在用户于工作台开启创造模式后才可用；模型不能开启。模式里的人设会反复提醒这一点。
 
 ### 指令优先级

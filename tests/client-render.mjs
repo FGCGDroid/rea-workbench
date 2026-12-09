@@ -149,7 +149,25 @@ function respond(body) {
   if (op === 'deep_scan') {
     return { ok: true, op, rows: [], analyzed: 4, total: 8, remaining: 4, done: false }
   }
-  if (op === 'procedures') return { ok: true, op, items: [], total: 0, offset: 0, limit: 80 }
+  if (op === 'procedures') return { ok: true, op, items: [{ address: '0x1000', name: 'main' }], total: 1, offset: 0, limit: 80 }
+  if (op === 'function_detail') {
+    return {
+      ok: true, op, procedure: '0x1000', address: '0x1000',
+      info: { name: 'main', entrypoint: '0x1000', basicblock_count: 2, length: 32, signature: 'void main(void)' },
+      pseudocode: 'int main(void) { return 0; }',
+      assembly: '0x1000: RET',
+      callers: [], callees: [], xrefs: [],
+    }
+  }
+  if (op === 'cfg') {
+    return {
+      ok: true, op, procedure: '0x1000', name: 'main', entry: '0x1000',
+      blocks: [
+        { start: '0x1000', end: '0x1010', successors: ['0x1010'] },
+        { start: '0x1010', end: '0x1020', successors: [] },
+      ],
+    }
+  }
   if (op === 'strings') return { ok: true, op, items: [], total: 0, offset: 0, limit: 100 }
   if (op === 'segments') return { ok: true, op, segments: [] }
   if (op === 'names') return { ok: true, op, items: [], total: 0, offset: 0, limit: 100 }
@@ -435,6 +453,35 @@ check('分析标签渲染配方/对比/批量/未解', async () => {
     assert.ok(text.includes(key), `分析页缺少「${key}」`)
   }
   assert.ok(text.includes('deepAnalyzed'), '分析页应显示覆盖进度')
+})
+
+check('函数页渲染 CFG 基本块', async () => {
+  const tabButton = findButton(tree, 'functions')
+  assert.ok(tabButton, '找不到函数标签')
+  tabButton.props.onClick()
+  tree = root()
+  runEffects()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  tree = root()
+  runEffects()
+  const row = findButtonContaining(tree, 'main')
+  assert.ok(row, '找不到函数行')
+  row.props.onClick()
+  tree = root()
+  runEffects()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  tree = root()
+  runEffects()
+  const cfgTab = findButton(tree, 'cfg')
+  assert.ok(cfgTab, '找不到 CFG 子标签')
+  cfgTab.props.onClick()
+  tree = root()
+  runEffects()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  tree = root()
+  runEffects()
+  const text = collectText(tree)
+  assert.ok(text.includes('0x1010') || text.includes('cfgBlocks'), 'CFG 应渲染基本块')
 })
 
 check('数据标签渲染内存段', async () => {

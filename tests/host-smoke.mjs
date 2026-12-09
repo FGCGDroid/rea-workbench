@@ -54,6 +54,10 @@ const reaDefinitions = [
       procedure: { address: '0x1000', name: 'f', body: { total_bytes: 42 } },
       callers: [{ address: '0x900' }],
       callees: [{ address: '0x1100' }],
+      basic_blocks: [
+        { start: '0x1000', end: '0x1010', successors: ['0x1010'] },
+        { start: '0x1010', end: '0x1020', successors: [] },
+      ],
     },
     evidence_id: 'ev_analyze',
   }),
@@ -261,6 +265,14 @@ check('深度覆盖可分批推进并记录行', async () => {
   const second = await post({ op: 'deep_scan', limit: 2 })
   assert.equal(second.json.analyzed, 2)
   assert.equal(second.json.done, true)
+})
+
+check('CFG 返回基本块与后继边', async () => {
+  const { json } = await post({ op: 'cfg', procedure: '0x1000' })
+  assert.equal(json.ok, true, json.error)
+  assert.equal(json.blocks.length, 2)
+  assert.equal(json.blocks[0].successors[0], '0x1010')
+  assert.equal(json.blocks[1].end, '0x1020')
 })
 
 check('未解问题读取与登记', async () => {

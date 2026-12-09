@@ -81,6 +81,14 @@ window.__ModuleLoader__.load({
       detail: '函数详情',
       pseudocode: '伪代码',
       assembly: '汇编',
+      cfg: 'CFG 控制流图',
+      cfgHint: '按基本块后继关系自动布局；只画函数内边。',
+      cfgEmpty: '这个函数没有返回基本块信息（提供器可能不支持 CFG）。',
+      cfgBlocks: '基本块',
+      cfgEdges: '边',
+      cfgLoading: '正在取 CFG…',
+      exportDossier: '导出档案',
+      dossierTitle: '函数档案',
       info: '信息',
       refs: '引用',
       copy: '复制',
@@ -398,6 +406,14 @@ window.__ModuleLoader__.load({
       detail: 'Function detail',
       pseudocode: 'Pseudocode',
       assembly: 'Assembly',
+      cfg: 'CFG',
+      cfgHint: 'Auto-laid out from basic-block successors; only in-function edges.',
+      cfgEmpty: 'No basic blocks were returned (provider may not support CFG).',
+      cfgBlocks: 'Blocks',
+      cfgEdges: 'Edges',
+      cfgLoading: 'Loading CFG…',
+      exportDossier: 'Export dossier',
+      dossierTitle: 'Function dossier',
       info: 'Info',
       refs: 'References',
       copy: 'Copy',
@@ -731,6 +747,15 @@ window.__ModuleLoader__.load({
 .rea-hex{font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow:auto;padding:8px 10px;background:var(--dsw-alias-bg-base);border-radius:8px}
 .rea-hex .off{color:var(--dsw-alias-label-secondary)}
 .rea-note{color:var(--dsw-alias-label-secondary);font-size:11px;margin:4px 0 10px}
+.rea-cfg{padding:8px}
+.rea-cfg-head{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dsw-alias-label-secondary);padding:2px 4px 8px}
+.rea-cfg-canvas{overflow:auto;max-height:54vh;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base)}
+.rea-cfg svg{display:block;min-width:100%}
+.rea-cfg-edge{fill:none;stroke:var(--dsw-alias-border-l2);stroke-width:1.2;color:var(--dsw-alias-border-l2)}
+.rea-cfg-edge.back{stroke-dasharray:4 3}
+.rea-cfg-node rect{fill:var(--dsw-alias-bg-base);stroke:var(--dsw-alias-border-l2);stroke-width:1.1}
+.rea-cfg-node text.addr{font:11px ui-monospace,SFMono-Regular,Consolas,monospace;fill:var(--dsw-alias-label-primary)}
+.rea-cfg-node text.meta{font:10px ui-monospace,SFMono-Regular,Consolas,monospace;fill:var(--dsw-alias-label-secondary)}
 .rea-graph{display:flex;gap:10px;align-items:flex-start;overflow:auto;padding-bottom:10px}
 .rea-graph-level{min-width:180px;flex:0 0 auto;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-layer-1);overflow:hidden}
 .rea-graph-level h4{margin:0;padding:6px 8px;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--dsw-alias-label-secondary);border-bottom:1px solid var(--dsw-alias-border-l1)}
@@ -1511,7 +1536,118 @@ window.__ModuleLoader__.load({
         h('div', { className: 'rea-section-body' }, body))
     }
 
-    function FunctionDetailBody({ t, detail, sub, onOpenAddress }) {
+    function CfgView({ t, cfg, loading, error }) {
+      if (loading) {
+        return h('div', { className: 'rea-muted', style: { padding: '14px' } },
+          h('span', { className: 'rea-inline' }, h('span', { className: 'rea-spin' }), t('cfgLoading')))
+      }
+      if (error) return h('div', { className: 'rea-muted', style: { padding: '14px', color: 'var(--dsw-alias-state-error-primary)' } }, error)
+      if (!cfg) return h('div', { className: 'rea-muted', style: { padding: '14px' } }, t('cfgEmpty'))
+      const blocks = Array.isArray(cfg.blocks) ? cfg.blocks.filter((block) => block && block.start) : []
+      if (blocks.length === 0) return h('div', { className: 'rea-muted', style: { padding: '14px' } }, t('cfgEmpty'))
+
+      const byStart = new Map()
+      for (const block of blocks) byStart.set(block.start, block)
+      const level = new Map()
+      const entry = cfg.entry && byStart.has(cfg.entry) ? cfg.entry : blocks[0].start
+      const queue = [entry]
+      level.set(entry, 0)
+      while (queue.length > 0) {
+        const current = queue.shift()
+        const block = byStart.get(current)
+        for (const next of block.successors ?? []) {
+          if (byStart.has(next) && !level.has(next)) {
+            level.set(next, (level.get(current) ?? 0) + 1)
+            queue.push(next)
+          }
+        }
+      }
+      let maxLevel = 0
+      for (const value of level.values()) maxLevel = Math.max(maxLevel, value)
+      for (const block of blocks) {
+        if (!level.has(block.start)) {
+          maxLevel += 1
+          level.set(block.start, maxLevel)
+        }
+      }
+
+      const groups = new Map()
+      for (const block of blocks) {
+        const l = level.get(block.start) ?? 0
+        if (!groups.has(l)) groups.set(l, [])
+        groups.get(l).push(block)
+      }
+      const W = 190
+      const H = 40
+      const GX = 26
+      const GY = 58
+      const PAD = 24
+      const maxCount = Math.max(...[...groups.values()].map((list) => list.length))
+      const width = PAD * 2 + maxCount * (W + GX) - GX
+      const height = PAD * 2 + (maxLevel + 2) * (H + GY) - GY
+      const positions = new Map()
+      for (const [row, list] of groups) {
+        const rowWidth = list.length * (W + GX) - GX
+        const startX = (width - rowWidth) / 2
+        list.forEach((block, index) => {
+          positions.set(block.start, { x: startX + index * (W + GX), y: PAD + row * (H + GY) })
+        })
+      }
+
+      const edges = []
+      for (const block of blocks) {
+        const from = positions.get(block.start)
+        if (!from) continue
+        for (const next of block.successors ?? []) {
+          const to = positions.get(next)
+          if (!to) continue
+          const x1 = from.x + W / 2
+          const y1 = from.y + H
+          const x2 = to.x + W / 2
+          const y2 = to.y
+          const back = y2 <= y1
+          const d = back
+            ? `M ${x1} ${y1} C ${x1 + 80} ${y1 + 34}, ${x2 + 80} ${y2 - 34}, ${x2} ${y2}`
+            : `M ${x1} ${y1} C ${x1} ${y1 + 30}, ${x2} ${y2 - 30}, ${x2} ${y2}`
+          edges.push({ key: `${block.start}->${next}`, d, back })
+        }
+      }
+
+      const sizeOf = (block) => {
+        try {
+          const size = Number.parseInt(block.end, 16) - Number.parseInt(block.start, 16)
+          return Number.isFinite(size) ? `${size} B` : ''
+        } catch {
+          return ''
+        }
+      }
+
+      return h('div', { className: 'rea-cfg' },
+        h('div', { className: 'rea-cfg-head' },
+          `${t('cfgBlocks')} ${blocks.length} · ${t('cfgEdges')} ${edges.length}`,
+          h('span', { className: 'rea-grow' }),
+          h('span', { className: 'rea-muted' }, t('cfgHint'))),
+        h('div', { className: 'rea-cfg-canvas' },
+          h('svg', { viewBox: `0 0 ${width} ${height}`, width, height, role: 'img', 'aria-label': t('cfg') },
+            h('defs', null,
+              h('marker', { id: 'rea-cfg-arrow', markerWidth: '8', markerHeight: '8', refX: '6', refY: '3', orient: 'auto' },
+                h('path', { d: 'M0,0 L6,3 L0,6 Z', fill: 'currentColor' }))),
+            edges.map((edge) => h('path', {
+              key: edge.key,
+              d: edge.d,
+              className: 'rea-cfg-edge' + (edge.back ? ' back' : ''),
+              markerEnd: 'url(#rea-cfg-arrow)',
+            })),
+            blocks.map((block) => {
+              const position = positions.get(block.start)
+              return h('g', { key: block.start, className: 'rea-cfg-node', transform: `translate(${position.x},${position.y})` },
+                h('rect', { width: W, height: H, rx: 7, ry: 7 }),
+                h('text', { x: 10, y: 16, className: 'addr' }, block.start),
+                h('text', { x: 10, y: 31, className: 'meta' }, sizeOf(block)))
+            }))))
+    }
+
+    function FunctionDetailBody({ t, detail, sub, onOpenAddress, cfg, cfgLoading, cfgError }) {
       if (!detail) return h('div', { className: 'rea-muted', style: { padding: '14px' } }, t('selectFunction'))
       if (detail.loading) {
         return h('div', { className: 'rea-muted', style: { padding: '14px' } },
@@ -1549,6 +1685,9 @@ window.__ModuleLoader__.load({
               h('div', { className: 'k' }, t('xrefs')), h('div', { className: 'v' }, String(listOf(detail.xrefs).length))) : null),
           h('pre', { className: 'rea-code wrap', style: { marginTop: '8px', borderRadius: '8px' } }, jsonPretty(info)))
       }
+      if (sub === 'cfg') {
+        return h(CfgView, { t, cfg, loading: cfgLoading, error: cfgError })
+      }
       return h('div', { style: { padding: '10px' } },
         h(RefSection, { t, title: t('callers'), value: detail.callers, error: detail.callersError, onOpen: onOpenAddress }),
         h(RefSection, { t, title: t('callees'), value: detail.callees, error: detail.calleesError, onOpen: onOpenAddress }),
@@ -1562,6 +1701,9 @@ window.__ModuleLoader__.load({
       const [selected, setSelected] = React.useState(null)
       const [detail, setDetail] = React.useState(null)
       const [sub, setSub] = React.useState('pseudocode')
+      const [cfg, setCfg] = React.useState(null)
+      const [cfgLoading, setCfgLoading] = React.useState(false)
+      const [cfgError, setCfgError] = React.useState('')
       const [localError, setLocalError] = React.useState('')
       const onCountRef = React.useRef(onCount)
       onCountRef.current = onCount
@@ -1583,6 +1725,9 @@ window.__ModuleLoader__.load({
         setSelected(item)
         setDetail({ loading: true, item })
         setSub('pseudocode')
+        setCfg(null)
+        setCfgError('')
+        setCfgLoading(false)
         try {
           const result = await run('function_detail', () => api('function_detail', { procedure: item.name || item.address }))
           setDetail({ ...result, loading: false, item })
@@ -1598,6 +1743,53 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (seed && status?.open) void select({ address: seed, name: seed })
       }, [seed])
+
+      React.useEffect(() => {
+        if (sub !== 'cfg' || !selected || !status?.open) return undefined
+        let alive = true
+        setCfgLoading(true)
+        setCfgError('')
+        run('cfg', () => api('cfg', { procedure: selected.name || selected.address }))
+          .then((result) => { if (alive) setCfg(result) })
+          .catch((error) => { if (alive) setCfgError(String(error?.message || error)) })
+          .finally(() => { if (alive) setCfgLoading(false) })
+        return () => { alive = false }
+      }, [sub, selected, status?.open, api, run])
+
+      const downloadDossier = () => {
+        if (!detail) return
+        const info = detail.info ?? {}
+        const lines = [
+          `# ${t('dossierTitle')} · ${info.name || selected?.name || ''}`,
+          '',
+          `- ${t('address')}: ${info.entrypoint || detail.address || ''}`,
+          info.signature ? `- ${t('signature')}: ${info.signature}` : '',
+          info.length !== undefined ? `- ${t('size')}: ${info.length} ${t('bytes')}` : '',
+          info.basicblock_count !== undefined ? `- ${t('blocks')}: ${info.basicblock_count}` : '',
+          '',
+          `## ${t('pseudocode')}`,
+          '```c',
+          detail.pseudocode || '',
+          '```',
+          '',
+          `## ${t('assembly')}`,
+          '```asm',
+          detail.assembly || '',
+          '```',
+          '',
+          `## ${t('refs')}`,
+          `- ${t('callers')}: ${listOf(detail.callers).length}`,
+          `- ${t('callees')}: ${listOf(detail.callees).length}`,
+          `- ${t('xrefs')}: ${listOf(detail.xrefs).length}`,
+          '',
+          `## ${t('info')}`,
+          '```json',
+          jsonPretty(info),
+          '```',
+        ]
+        const name = String(info.name || selected?.name || 'function').replace(/[^\w.-]+/g, '_')
+        downloadText(`${name}-dossier.md`, lines.join('\n'), 'text/markdown;charset=utf-8')
+      }
 
       const submit = (event) => { if (event.key === 'Enter') void load(0) }
       const pages = data ? { total: data.total, offset: data.offset, limit: data.limit } : null
@@ -1648,13 +1840,15 @@ window.__ModuleLoader__.load({
           h('span', null, detailTitle),
           h('span', { className: 'rea-grow' }),
           detail?.address ? h('span', { className: 'rea-muted mono' }, detail.address) : null,
+          detail?.pseudocode ? h(Btn, { small: true, icon: h(DownloadIcon, { size: 13 }), onClick: downloadDossier }, t('exportDossier')) : null,
           detail?.pseudocode ? h(CopyButton, { t, text: sub === 'assembly' ? (detail.assembly || '') : (detail.pseudocode || ''), small: true }) : null),
         detail ? h('div', { className: 'rea-subtabs' },
           h('button', { type: 'button', className: 'rea-subtab' + (sub === 'pseudocode' ? ' active' : ''), onClick: () => setSub('pseudocode') }, t('pseudocode')),
           h('button', { type: 'button', className: 'rea-subtab' + (sub === 'assembly' ? ' active' : ''), onClick: () => setSub('assembly') }, t('assembly')),
+          h('button', { type: 'button', className: 'rea-subtab' + (sub === 'cfg' ? ' active' : ''), onClick: () => setSub('cfg') }, t('cfg')),
           h('button', { type: 'button', className: 'rea-subtab' + (sub === 'info' ? ' active' : ''), onClick: () => setSub('info') }, t('info')),
           h('button', { type: 'button', className: 'rea-subtab' + (sub === 'refs' ? ' active' : ''), onClick: () => setSub('refs') }, t('refs'))) : null,
-        h(FunctionDetailBody, { t, detail, sub, onOpenAddress: onOpenProcedure }),
+        h(FunctionDetailBody, { t, detail, sub, onOpenAddress: onOpenProcedure, cfg, cfgLoading, cfgError }),
         h('div', { className: 'rea-panel-head', style: { borderTop: '1px solid var(--dsw-alias-border-l1)', borderBottom: 0 } },
           h('span', { className: 'rea-muted' }, t('clickNode')),
           h('span', { className: 'rea-grow' }),

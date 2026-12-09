@@ -9,12 +9,14 @@
 - **逆向分析模式**：新建会话即可选择，主智能体按需派发叶子执行角色；用户指令优先，不做无谓拒绝。
 - **工作台面板**：概览、分析、函数、字符串、数据（段/符号/字节）、调用图、证据台账、报告、日志。
 - **深度覆盖**：`coverage` 看总数，`deep_scan` 分批扫描本地函数，`deep_rows` 复查；报告附已分析/未分析数，没扫完不写“完整分析”。
+- **函数 CFG**：函数页新增 CFG 标签，按基本块后继自动分层绘制 SVG；只画函数内边。
+- **函数档案**：一键导出伪代码、汇编、调用者/被调用者、引用与限制为 Markdown。
 - **分析配方**：快速分诊、网络行为、持久化、授权机制、反调试；一键跑字符串 + 交叉引用。
 - **对比与批量**：函数对比、批量函数分析、批量改名计划（写操作需要创造模式 + 确认）。
 - **证据台账**：每条结论记录证据 ID、限制、未解项；支持父证据视图与就绪诊断。
 - **容器路由**：APK/ZIP/IPA 等压缩包先列清单，不把压缩包硬塞给原生分析器；可列出 `.so/.dll/.dex` 等可执行项。
 - **报告模板**：标准、漏洞评估、授权机制、功能追踪、版本差异、恶意样本。
-- **16 个随包技能**：分诊、函数分析、字符串引用、调用图、平台路由、运行时、证据报告、深度覆盖、功能追踪、版本对比、未解审计、授权分析、互操作、检测规则、授权补丁等。
+- **19 个随包技能**：分诊、函数分析、字符串引用、调用图、平台路由、运行时、证据报告、深度覆盖、功能追踪、版本对比、未解审计、授权分析、互操作、检测规则、授权补丁、加密、协议、补丁签名等。
 
 ## 安装
 
@@ -38,7 +40,7 @@ git clone https://github.com/FGCGDroid/rea-workbench.git
 
 ## 下载
 
-- 最新编译包：[Releases · v1.2.1](https://github.com/FGCGDroid/rea-workbench/releases/tag/v1.2.1)（`local-rea-workbench-1.2.1.tgz`）
+- 最新编译包：[Releases](https://github.com/FGCGDroid/rea-workbench/releases/latest)（`local-rea-workbench-*.tgz`）
 - 源码：`git clone https://github.com/FGCGDroid/rea-workbench.git`
 
 ## 使用
@@ -57,6 +59,13 @@ tests/                   # host / client / preset 三组冒烟测试
 tools/                   # 辅助脚本
 .github/workflows/       # CI：跑三组测试
 ```
+
+## 文档
+
+- [架构](docs/ARCHITECTURE.md)
+- [限制](docs/LIMITATIONS.md)
+- [与 IG5 的能力对照](docs/GAP-ANALYSIS.md)
+- [llms.txt](llms.txt)
 
 ## 测试
 
