@@ -82,18 +82,6 @@ node tests/preset-yaml.mjs
 
 完整条文见 [cordis.patch.yml](rea-workbench/cordis.patch.yml) 主智能体「硬约束」（第 42–47 行）与「作用域」（第 100–105 行）。
 
-## 发布（只读上传版本）
-
-1. 把 GitHub 版放到 `rea-workbench/cordis.patch.yml.(上传版本）`。
-2. 运行：
-
-   ```bash
-   npm run publish:upload
-   ```
-
-3. 产物：`dist/local-rea-workbench-<version>.tgz`；发布副本在 `dist/publish/rea-workbench/`。
-
-脚本只读取上传版本，**不会读写** `rea-workbench/cordis.patch.yml`（你自己的工作版本）。上传版本缺少强约束或含放行语句时，脚本会拒绝打包。
 
 ## License
 
