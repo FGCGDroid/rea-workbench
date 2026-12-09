@@ -1,17 +1,18 @@
 <div align="center">
 
-<img src="rea-workbench/icon.svg" width="88" alt="rea-workbench" />
+<img src="rea-workbench/icon.svg" width="96" alt="rea-workbench" />
 
 # rea-workbench
 
+### REA 逆向分析模式
+
 **Evidence-first reverse engineering for DeepSeek Harness**
 
-一个可选的「逆向分析模式」、一个 10 标签工作台，以及一套把结论钉在证据上的 Agent 技能。
-
-<p><code>DeepSeek Harness</code> · <code>REA MCP</code> · <code>Ghidra / Hopper</code> · <code>Evidence Ledger</code> · <code>CFG</code></p>
+不是“帮你看看这个程序”，而是把一次逆向做成**可复核、可量化、可交付**的工程。
 
 <br />
 
+<img src="https://img.shields.io/badge/mode-rea--reverse-0ea5e9?style=flat-square" alt="mode" />
 <img src="https://img.shields.io/badge/version-1.3.0-0ea5e9?style=flat-square" alt="version" />
 <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="license" />
 <img src="https://img.shields.io/badge/DSH-0.2.x-8b5cf6?style=flat-square" alt="DSH" />
@@ -21,53 +22,81 @@
 
 <br /><br />
 
-<a href="#-快速开始">快速开始</a> ·
+<a href="#-模式特色">模式特色</a> ·
+<a href="#-五段式逆向流水线">流水线</a> ·
+<a href="#-证据长什么样">证据</a> ·
 <a href="#-工作台">工作台</a> ·
-<a href="#-能力">能力</a> ·
 <a href="#-19-个随包技能">技能</a> ·
-<a href="#-架构">架构</a> ·
-<a href="#-安全边界">边界</a> ·
-<a href="docs/GAP-ANALYSIS.md">与 IG5 对照</a>
+<a href="#-快速开始">快速开始</a> ·
+<a href="#-安全边界">边界</a>
 
 </div>
 
 ---
 
-> **把“看一个二进制”变成可复核的流程。**
-> 先建目标地图，再深挖关键路径，最后产出带证据、限制和覆盖率的报告——
-> 而不是给你一段没有出处的“大概是这样”。
-
-## ✨ 为什么是 rea-workbench
-
-| | |
-| --- | --- |
-| **证据优先** | 每条结论都带 `evidence ID`、`limitations` 和未解项；报告自动附证据台账。 |
-| **覆盖可量化** | `coverage` + `deep_scan` 分批扫完本地函数；没扫完，不会写“完整分析”。 |
-| **看得见** | 函数页内置 **CFG 控制流图**、伪代码/汇编双栏、交叉引用点击跳转。 |
-| **拿得走** | 函数档案一键导出 Markdown：伪代码、汇编、调用者/被调用者、引用、限制。 |
-| **轻** | 插件本体约 100 KB，不捆绑 400 MB 引擎；分析能力走 REA MCP。 |
-| **有门** | 写操作/系统操作需要工作台「创造模式」+ 逐次确认。 |
-
-## 🚀 快速开始
-
-```bash
-git clone https://github.com/FGCGDroid/rea-workbench.git
+```text
+┌─ rea-reverse ──────────────────────────────────────────────┐
+│  user-first · evidence-first · coverage-aware · sandboxed  │
+│                                                            │
+│  triage  ──▶  map  ──▶  dig  ──▶  verify  ──▶  deliver     │
+│   画像         候选       档案       反证        报告       │
+└────────────────────────────────────────────────────────────┘
 ```
 
-在 DSH profile 中把插件目录链接为 `@local/rea-workbench`：
+> 普通对话给你一段“应该是这样”。
+> **REA 模式给你：地址、证据 ID、限制、覆盖率和未解清单。**
+
+## 🧬 模式特色
+
+| **01 · 用户指令优先** | **02 · 证据纪律** |
+| --- | --- |
+| 你是本机操作者，指令高于默认流程<br>不反问动机、不说教、不重复免责声明<br>分析样本 ≠ 执行样本<br>只有缺目标时才问一次 | 每个结论带 `evidence ID`<br>严格区分 `observed` / `derived` / `inferred`<br>`limitations` 是结论的一部分，不省略<br>报告自动附证据台账 |
+| **03 · 覆盖率可量化** | **04 · 沙箱默认** |
+| `coverage` 看本地/导入/已分析/剩余<br>`deep_scan` 分批扫完本地函数<br>`deep_rows` 复查已扫表<br>**没扫完，不会写“完整分析”** | 只处理你提供的本地产物/副本<br>容器目标先列清单，不硬塞给原生分析器<br>写操作/系统操作需「创造模式」+ 确认<br>硬约束不可被文档编辑覆盖 |
+
+## 🔁 五段式逆向流水线
+
+```mermaid
+flowchart LR
+  T["01 Triage<br/>目标画像"] --> M["02 Map<br/>关键函数候选"]
+  M --> D["03 Dig<br/>函数档案 / CFG"]
+  D --> V["04 Verify<br/>字节 / 版本 / 运行时"]
+  V --> R["05 Deliver<br/>报告 + 证据 + 限制"]
+```
+
+| 阶段 | 产出 | 工具 |
+| --- | --- | --- |
+| **Triage** | 格式、架构、段、导入/导出、字符串密度 | `overview`、`segments`、`strings` |
+| **Map** | 入口、导出、字符串密集区、调用图 | `procedures`、`call_graph`、`xrefs` |
+| **Dig** | 伪代码、汇编、CFG、调用者/被调用者 | `function`、`cfg`、`analyze_function` |
+| **Verify** | 字节核对、版本对比、运行时观察 | `bytes`、`diff_functions`、`runtime` |
+| **Deliver** | 带证据与覆盖率的 Markdown | `report`、`ledger`、`unknowns` |
+
+## 🧾 证据长什么样
+
+每个结论不是一句话，而是一条可追溯记录：
 
 ```json
 {
-  "dependencies": {
-    "@local/rea-workbench": "link:<绝对路径>/rea-workbench"
-  }
+  "evidenceId": "ev_9de50ec3…",
+  "authority": "observed",
+  "confidence": "derived",
+  "limitations": ["Ghidra auto-analysis 完成后才返回结果"],
+  "unknowns": [
+    { "question": "0x140001010 的间接调用目标未解析", "severity": "medium" }
+  ],
+  "coverage": { "analyzed": 103, "total": 103 }
 }
 ```
 
-重载 DSH，新建会话时选择 **「逆向分析模式」**。
+工作台「证据」页可以：
 
-> 也可以直接下载 [最新 Release](https://github.com/FGCGDroid/rea-workbench/releases/latest) 的 `local-rea-workbench-*.tgz`。
-> 详细安装与目录结构见 [rea-workbench/README.md](rea-workbench/README.md)。
+- 按工具/目标 SHA-256 过滤
+- 复制 `evidence ID`
+- 查看父证据的分页视图
+- 核对 `limitations` 与未解项
+
+> 数字以工具计数为准；没看到的不等于不存在。
 
 ## 🧰 工作台
 
@@ -86,58 +115,40 @@ git clone https://github.com/FGCGDroid/rea-workbench.git
 | **报告** | 6 种模板、证据附录、Markdown 导出 |
 | **日志** | 本会话操作记录 |
 
-## 🎯 能力
+### 函数页：一次拿全
 
-<table>
-<tr>
-<td width="50%" valign="top">
+```text
+伪代码 │ 汇编 │ CFG │ 信息 │ 引用
+```
 
-**分析**
+- **CFG**：基本块后继自动分层，SVG 绘制；只画函数内边
+- **导出档案**：伪代码 + 汇编 + 调用者/被调用者 + 引用 + 限制
+- **引用跳转**：callers / callees / xrefs 中的地址可直接点开
 
-- 概览 / 函数 / 字符串 / 段 / 符号 / 字节
-- 伪代码 + 汇编 + 调用者/被调用者 + 引用
-- **CFG 基本块图**（SVG）
-- 交叉引用点击跳转
-- 调用图 + Mermaid 导出
+## 🎯 REA 能力面
 
-</td>
-<td width="50%" valign="top">
+| 层 | 能力 |
+| --- | --- |
+| **静态** | 函数、字符串、段、符号、字节、交叉引用、伪代码、汇编、CFG |
+| **图** | 调用图、调用路径、功能追踪、原生值流、数据引用 |
+| **平台** | PE / ELF / Mach-O / APK / IPA / ZIP / ASAR / DMG / PKG / firmware |
+| **运行时** | GDB / Rizin / Cutter / Frida / ADB / 浏览器 / Electron |
+| **流量** | PCAP / HAR / qlog / SAZ 本地抓包分析 |
+| **托管** | .NET / CIL、Java/DEX、JavaScript/Electron |
+| **证据** | 台账、未解项、覆盖率、父证据视图、报告模板 |
 
-**流程**
+> 引擎不捆绑：分析能力走 **REA MCP**（Ghidra / Hopper / JADX / Frida / GDB…），插件本体约 100 KB。
 
-- 5 个分析配方：分诊 / 网络 / 持久化 / 授权 / 反调试
-- 函数对比、批量分析
-- **深度覆盖**：`coverage` / `deep_scan` / `deep_rows`
-- 批量改名计划（写操作门控）
-- 6 种报告模板
-- **函数档案导出**
+## 🆚 模式 vs 普通对话
 
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-**证据**
-
-- 每次 REA 调用自动入台账
-- `evidence ID`、限制、未解项
-- 父证据分页视图
-- 就绪诊断：提供器/工具可用性
-- 未解问题登记与核对
-
-</td>
-<td valign="top">
-
-**平台**
-
-- APK / IPA / ZIP / DMG / PKG / ASAR 容器路由
-- 容器内 `.so/.dll/.dex` 列表
-- 平台工具：JADX、apktool、objdump、tshark 等
-- 写入前创造模式 + 确认
-
-</td>
-</tr>
-</table>
+| | 普通对话 | **REA 逆向分析模式** |
+| --- | --- | --- |
+| 结论 | “大概是……” | 地址 + 证据 ID + 限制 |
+| 范围 | 看几个函数 | `coverage` 扫完本地函数 |
+| 错误 | 编造地址/名称 | 工具结果为准，区分 observed/derived/inferred |
+| 文件 | 只读 | 写操作需创造模式 + 逐次确认 |
+| 交付 | 一段话 | 6 种模板 + 证据台账 + 未解清单 |
+| 目标 | 解释 | **可复核的分析** |
 
 ## 🛠 19 个随包技能
 
@@ -180,6 +191,37 @@ flowchart LR
 - **Skills**：19 个按需加载的分析流程。
 
 更多见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+## 🚀 快速开始
+
+```bash
+git clone https://github.com/FGCGDroid/rea-workbench.git
+```
+
+在 DSH profile 中把插件目录链接为 `@local/rea-workbench`：
+
+```json
+{
+  "dependencies": {
+    "@local/rea-workbench": "link:<绝对路径>/rea-workbench"
+  }
+}
+```
+
+重载 DSH，新建会话时选择 **「逆向分析模式」**。
+
+> 也可以直接下载 [最新 Release](https://github.com/FGCGDroid/rea-workbench/releases/latest) 的 `local-rea-workbench-*.tgz`。
+> 详细安装与目录结构见 [rea-workbench/README.md](rea-workbench/README.md)。
+
+### 第一次分析
+
+```text
+1. 打开目标          → overview
+2. 建立地图          → procedures / strings / call_graph
+3. 看关键函数        → function / cfg
+4. 扫完本地函数      → coverage → deep_scan × N
+5. 导出              → report（附证据台账）
+```
 
 ## 🛡 安全边界
 
@@ -236,5 +278,5 @@ CI：GitHub Actions `tests`，push/PR 自动跑。
 [MIT](LICENSE) © 2026 FGCGDroid
 
 <div align="center">
-<sub>Built for DeepSeek Harness · Evidence over guesses.</sub>
+<sub>REA 逆向分析模式 · Evidence over guesses.</sub>
 </div>
