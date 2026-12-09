@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 820" width="1400" height="820" role="img" aria-label="rea-workbench 工作台界面示意">
+  <defs>
+    <linearGradient id="wbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#050a12"/>
+      <stop offset="1" stop-color="#081524"/>
+    </linearGradient>
+    <linearGradient id="wtop" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#08131f"/>
+      <stop offset="1" stop-color="#0a1a2a"/>
+    </linearGradient>
+    <linearGradient id="waccent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <filter id="wsoft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <rect width="1400" height="820" rx="18" fill="url(#wbg)" stroke="#1e3a52"/>
+  <circle cx="1180" cy="120" r="260" fill="#0ea5e9" opacity=".07" filter="url(#wsoft)"/>
+
+  <!-- window chrome -->
+  <rect width="1400" height="44" rx="18" fill="url(#wtop)"/>
+  <rect y="26" width="1400" height="18" fill="url(#wtop)"/>
+  <circle cx="24" cy="22" r="5" fill="#f87171"/>
+  <circle cx="42" cy="22" r="5" fill="#fbbf24"/>
+  <circle cx="60" cy="22" r="5" fill="#34d399"/>
+  <text x="86" y="27" fill="#9fc4da" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="600">REA 工作台</text>
+  <text x="196" y="27" fill="#5f7e94" font-family="Consolas, monospace" font-size="12">where.exe · PE32+ x86-64 · ade557dd…</text>
+
+  <!-- tabs -->
+  <g transform="translate(420 0)" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">
+    <rect x="0" y="10" width="64" height="24" rx="6" fill="#0b2233" stroke="#22d3ee" stroke-opacity=".45"/>
+    <text x="32" y="26" text-anchor="middle" fill="#7dd3fc">概览</text>
+    <text x="88" y="26" fill="#6f93ad">分析</text>
+    <text x="136" y="26" fill="#6f93ad">物品栏</text>
+    <text x="196" y="26" fill="#6f93ad">函数</text>
+    <text x="244" y="26" fill="#6f93ad">字符串</text>
+    <text x="304" y="26" fill="#6f93ad">数据</text>
+    <text x="352" y="26" fill="#6f93ad">调用图</text>
+    <text x="412" y="26" fill="#6f93ad">证据</text>
+    <text x="460" y="26" fill="#6f93ad">报告</text>
+  </g>
+  <rect x="0" y="43" width="1400" height="1" fill="#1e3a52"/>
+
+  <!-- left panel -->
+  <rect x="16" y="60" width="300" height="700" rx="12" fill="#08111d" stroke="#16283c"/>
+  <text x="34" y="88" fill="#e6f6ff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">函数</text>
+  <rect x="226" y="76" width="72" height="20" rx="10" fill="#0b2233"/>
+  <text x="262" y="90" text-anchor="middle" fill="#7dd3fc" font-family="Consolas, monospace" font-size="10">197 total</text>
+
+  <g font-family="Consolas, monospace" font-size="11">
+    <rect x="24" y="106" width="284" height="34" rx="7" fill="#0b2233" stroke="#22d3ee" stroke-opacity=".35"/>
+    <text x="34" y="127" fill="#7dd3fc">0x140001010</text>
+    <text x="132" y="127" fill="#e6f6ff">FUN_140001010</text>
+    <text x="292" y="127" fill="#fbbf24">main</text>
+
+    <g fill="#8fb3cc">
+      <text x="34" y="166">0x1400010f0</text><text x="132" y="166">FUN_1400010f0</text>
+      <text x="34" y="196">0x140001140</text><text x="132" y="196">FUN_140001140</text>
+      <text x="34" y="226">0x140001320</text><text x="132" y="226">entry</text>
+      <text x="34" y="256">0x140001350</text><text x="132" y="256">__security_check_cookie</text>
+      <text x="34" y="286">0x140001390</text><text x="132" y="286">FUN_140001390</text>
+      <text x="34" y="316">0x1400013e0</text><text x="132" y="316">FUN_1400013e0</text>
+      <text x="34" y="346">0x140001468</text><text x="132" y="346">FUN_140001468</text>
+      <text x="34" y="376">0x1400014c0</text><text x="132" y="376">FUN_1400014c0</text>
+      <text x="34" y="406">0x140001690</text><text x="132" y="406">FUN_140001690</text>
+      <text x="34" y="436">0x140001800</text><text x="132" y="436">FUN_140001800</text>
+      <text x="34" y="466">0x140001a20</text><text x="132" y="466">FUN_140001a20</text>
+    </g>
+  </g>
+  <text x="34" y="730" fill="#5f7e94" font-family="Consolas, monospace" font-size="10">coverage 4 / 103 · deep_scan</text>
+
+  <!-- middle code -->
+  <rect x="328" y="60" width="640" height="700" rx="12" fill="#060d16" stroke="#16283c"/>
+  <rect x="328" y="60" width="640" height="42" rx="12" fill="#08111d"/>
+  <rect x="328" y="90" width="640" height="12" fill="#08111d"/>
+  <text x="346" y="86" fill="#e6f6ff" font-family="Consolas, monospace" font-size="12">FUN_140001010</text>
+  <text x="560" y="86" fill="#5f7e94" font-family="Consolas, monospace" font-size="11">undefined8 __fastcall FUN_140001010(void)</text>
+  <g font-family="Consolas, monospace" font-size="12">
+    <text x="346" y="126" fill="#5f7e94">0001</text><text x="392" y="126" fill="#93c5fd">undefined8</text><text x="482" y="126" fill="#e6f6ff">FUN_140001010(void)</text>
+    <text x="346" y="150" fill="#5f7e94">0002</text><text x="392" y="150" fill="#e6f6ff">{</text>
+    <text x="346" y="174" fill="#5f7e94">0003</text><text x="392" y="174" fill="#7dd3fc">int</text><text x="424" y="174" fill="#e6f6ff">iVar1;</text>
+    <text x="346" y="198" fill="#5f7e94">0004</text>
+    <text x="346" y="222" fill="#5f7e94">0005</text><text x="392" y="222" fill="#e6f6ff">DAT_14000b040</text><text x="520" y="222" fill="#fbbf24">=</text><text x="548" y="222" fill="#34d399">0</text><text x="562" y="222" fill="#e6f6ff">;</text>
+    <text x="346" y="246" fill="#5f7e94">0006</text><text x="392" y="246" fill="#e6f6ff">iVar1 =</text><text x="470" y="246" fill="#93c5fd">FUN_140001468</text><text x="584" y="246" fill="#e6f6ff">(</text><text x="594" y="246" fill="#34d399">1</text><text x="606" y="246" fill="#e6f6ff">);</text>
+    <text x="346" y="270" fill="#5f7e94">0007</text><text x="392" y="270" fill="#93c5fd">__set_app_type</text><text x="520" y="270" fill="#e6f6ff">(iVar1);</text>
+    <text x="346" y="294" fill="#5f7e94">0008</text><text x="392" y="294" fill="#e6f6ff">_DAT_14000b6f8</text><text x="536" y="294" fill="#fbbf24">=</text><text x="564" y="294" fill="#fbbf24">0xffffffffffffffff</text><text x="736" y="294" fill="#e6f6ff">;</text>
+    <text x="346" y="318" fill="#5f7e94">0009</text><text x="392" y="318" fill="#e6f6ff">*(undefined4 *)</text><text x="520" y="318" fill="#93c5fd">_fmode_exref</text><text x="636" y="318" fill="#fbbf24">=</text><text x="664" y="318" fill="#e6f6ff">DAT_14000b054;</text>
+    <text x="346" y="342" fill="#5f7e94">0010</text><text x="392" y="342" fill="#93c5fd">FUN_1400014c0</text><text x="520" y="342" fill="#e6f6ff">();</text>
+    <text x="346" y="366" fill="#5f7e94">0011</text><text x="392" y="366" fill="#f472b6">if</text><text x="416" y="366" fill="#e6f6ff">(DAT_14000b000 == 0) {</text>
+    <text x="346" y="390" fill="#5f7e94">0012</text><text x="416" y="390" fill="#93c5fd">__setusermatherr</text><text x="568" y="390" fill="#e6f6ff">(FUN_140001690);</text>
+    <text x="346" y="414" fill="#5f7e94">0013</text><text x="392" y="414" fill="#e6f6ff">}</text>
+    <text x="346" y="438" fill="#5f7e94">0014</text><text x="392" y="438" fill="#f472b6">return</text><text x="464" y="438" fill="#34d399"> 0</text><text x="486" y="438" fill="#e6f6ff">;</text>
+    <text x="346" y="462" fill="#5f7e94">0015</text><text x="392" y="462" fill="#e6f6ff">}</text>
+  </g>
+
+  <!-- mini CFG -->
+  <rect x="984" y="60" width="400" height="380" rx="12" fill="#08111d" stroke="#16283c"/>
+  <text x="1004" y="86" fill="#e6f6ff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">CFG</text>
+  <text x="1338" y="86" text-anchor="end" fill="#5f7e94" font-family="Consolas, monospace" font-size="10">13 blocks</text>
+
+  <g stroke="#22d3ee" stroke-opacity=".55" stroke-width="1.2" fill="none">
+    <path d="M1080 128v22"/>
+    <path d="M1080 196v22"/>
+    <path d="M1080 264v22"/>
+    <path d="M1080 128c-44 10-44 48-8 50"/>
+    <path d="M1004 180h-32v70h32"/>
+  </g>
+  <g font-family="Consolas, monospace" font-size="10">
+    <g>
+      <rect x="1010" y="108" width="140" height="20" rx="4" fill="#0b2233" stroke="#22d3ee" stroke-opacity=".5"/>
+      <text x="1020" y="122" fill="#7dd3fc">0x140001010</text>
+    </g>
+    <g>
+      <rect x="1010" y="176" width="140" height="20" rx="4" fill="#0a1826" stroke="#1e3a52"/>
+      <text x="1020" y="190" fill="#8fb3cc">0x140001022</text>
+    </g>
+    <g>
+      <rect x="1010" y="244" width="140" height="20" rx="4" fill="#0a1826" stroke="#1e3a52"/>
+      <text x="1020" y="258" fill="#8fb3cc">0x140001026</text>
+    </g>
+    <g>
+      <rect x="1010" y="312" width="140" height="20" rx="4" fill="#0a1826" stroke="#1e3a52"/>
+      <text x="1020" y="326" fill="#8fb3cc">0x14000103f</text>
+    </g>
+  </g>
+
+  <!-- evidence panel -->
+  <rect x="984" y="456" width="400" height="304" rx="12" fill="#08111d" stroke="#16283c"/>
+  <text x="1004" y="482" fill="#e6f6ff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">证据台账</text>
+  <g font-family="Consolas, monospace" font-size="10">
+    <text x="1004" y="510" fill="#34d399">ev_5472cf96…</text><text x="1120" y="510" fill="#e6f6ff">analyze_function</text><text x="1332" y="510" fill="#5f7e94" text-anchor="end">1 lim</text>
+    <text x="1004" y="538" fill="#34d399">ev_9de50ec3…</text><text x="1120" y="538" fill="#e6f6ff">binary_overview</text><text x="1332" y="538" fill="#5f7e94" text-anchor="end">13 lim</text>
+    <text x="1004" y="566" fill="#34d399">ev_2ea12faf…</text><text x="1120" y="566" fill="#e6f6ff">deep_scan</text><text x="1332" y="566" fill="#5f7e94" text-anchor="end">0 lim</text>
+    <text x="1004" y="594" fill="#34d399">ev_a0e1d9d9…</text><text x="1120" y="594" fill="#e6f6ff">list_segments</text><text x="1332" y="594" fill="#5f7e94" text-anchor="end">0 lim</text>
+  </g>
+  <rect x="1004" y="618" width="360" height="1" fill="#16283c"/>
+  <text x="1004" y="642" fill="#fbbf24" font-family="Consolas, monospace" font-size="10">unknowns 2 · coverage 4/103</text>
+  <text x="1004" y="666" fill="#5f7e94" font-family="Consolas, monospace" font-size="10">limitations 是结论的一部分</text>
+  <text x="1004" y="730" fill="#22d3ee" font-family="Consolas, monospace" font-size="11">▸ report · evidence attached</text>
+
+  <!-- footer -->
+  <rect x="0" y="782" width="1400" height="38" rx="0" fill="#08131f"/>
+  <text x="20" y="806" fill="#5f7e94" font-family="Consolas, monospace" font-size="10">UI 示意 · 非实际截图</text>
+  <text x="1380" y="806" text-anchor="end" fill="#5f7e94" font-family="Consolas, monospace" font-size="10">rea-workbench · evidence over guesses</text>
+</svg>

@@ -1,16 +1,8 @@
 <div align="center">
 
-<img src="rea-workbench/icon.svg" width="96" alt="rea-workbench" />
+<img src="assets/banner.png" width="100%" alt="rea-workbench · REA 逆向分析模式 · Evidence-first reverse engineering for DeepSeek Harness" />
 
-# rea-workbench
-
-### REA 逆向分析模式
-
-**Evidence-first reverse engineering for DeepSeek Harness**
-
-不是“帮你看看这个程序”，而是把一次逆向做成**可复核、可量化、可交付**的工程。
-
-<br />
+<br /><br />
 
 <img src="https://img.shields.io/badge/mode-rea--reverse-0ea5e9?style=flat-square" alt="mode" />
 <img src="https://img.shields.io/badge/version-1.3.0-0ea5e9?style=flat-square" alt="version" />
@@ -20,8 +12,11 @@
 <img src="https://img.shields.io/badge/actions-33-64748b?style=flat-square" alt="actions" />
 <a href="https://github.com/FGCGDroid/rea-workbench/actions/workflows/tests.yml"><img src="https://github.com/FGCGDroid/rea-workbench/actions/workflows/tests.yml/badge.svg" alt="tests" /></a>
 
-<br /><br />
+<p><sub>不是“帮你看看这个程序”，而是把一次逆向做成<strong>可复核、可量化、可交付</strong>的工程。</sub></p>
 
+<br />
+
+<a href="#-界面预览">界面</a> ·
 <a href="#-模式特色">模式特色</a> ·
 <a href="#-五段式逆向流水线">流水线</a> ·
 <a href="#-证据长什么样">证据</a> ·
@@ -45,6 +40,14 @@
 
 > 普通对话给你一段“应该是这样”。
 > **REA 模式给你：地址、证据 ID、限制、覆盖率和未解清单。**
+
+## 🖥 界面预览
+
+<p align="center">
+  <img src="assets/workbench.png" width="100%" alt="rea-workbench 工作台界面示意：函数列表、伪代码、CFG、证据台账" />
+</p>
+
+<p align="center"><sub>界面示意 · 非实际截图</sub></p>
 
 ## 🧬 模式特色
 
@@ -169,6 +172,14 @@ flowchart LR
 | **授权/互操作** | `rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-patch-and-sign` |
 
 </details>
+
+## 🧭 设计原则
+
+1. **证据优先于猜测**：没有地址/证据 ID 的结论，不写进报告。
+2. **覆盖优先于个例**：能扫完就不挑着看；没扫完就写清楚。
+3. **用户意图优先于流程**：不为了“流程正确”反复打断。
+4. **沙箱优先于便利**：默认副本/隔离，写操作逐次确认。
+5. **小内核，硬边界**：插件只做证据与工作台；引擎交给 REA。
 
 ## 🏗 架构
 
