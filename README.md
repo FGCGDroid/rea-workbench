@@ -17,6 +17,7 @@
 <br />
 
 <a href="#-界面预览">界面</a> ·
+<a href="#-30-秒演示">演示</a> ·
 <a href="#-模式特色">模式特色</a> ·
 <a href="#-五段式逆向流水线">流水线</a> ·
 <a href="#-证据长什么样">证据</a> ·
@@ -43,11 +44,26 @@
 
 ## 🖥 界面预览
 
-<p align="center">
-  <img src="assets/workbench.png" width="100%" alt="rea-workbench 工作台界面示意：函数列表、伪代码、CFG、证据台账" />
-</p>
+<table>
+<tr>
+<td width="50%"><img src="assets/workbench.png" alt="rea-workbench 深色工作台" /></td>
+<td width="50%"><img src="assets/workbench-light.png" alt="rea-workbench 浅色工作台" /></td>
+</tr>
+<tr>
+<td align="center"><sub>深色</sub></td>
+<td align="center"><sub>浅色</sub></td>
+</tr>
+</table>
 
 <p align="center"><sub>界面示意 · 非实际截图</sub></p>
+
+## 🎬 30 秒演示
+
+<p align="center">
+  <img src="assets/demo.gif" width="760" alt="rea-reverse 终端演示：open → coverage → deep_scan → cfg → report" />
+</p>
+
+<p align="center"><sub>终端示意 · open → coverage → deep_scan → cfg → report</sub></p>
 
 ## 🧬 模式特色
 
@@ -283,6 +299,22 @@ npm test
 | `tests/preset-yaml.mjs` | YAML、preset、skills frontmatter |
 
 CI：GitHub Actions `tests`，push/PR 自动跑。
+
+## ⭐ Star History
+
+<p align="center">
+  <a href="https://star-history.com/#FGCGDroid/rea-workbench&Date">
+    <img src="https://api.star-history.com/svg?repos=FGCGDroid/rea-workbench&type=Date&theme=dark" alt="Star History Chart" />
+  </a>
+</p>
+
+## 🤝 Contributors
+
+<p align="center">
+  <a href="https://github.com/FGCGDroid/rea-workbench/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=FGCGDroid/rea-workbench" alt="Contributors" />
+  </a>
+</p>
 
 ## 📄 License
 
