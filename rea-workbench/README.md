@@ -98,7 +98,7 @@ node tools/gen-compat.mjs
 
 ## 安装
 
-本包是 workspace 里的本地 bundle，已通过目录链接安装到当前 profile（`@local/rea-workbench` → 本仓库目录），并列入 `dsh.profile.bundles`。它同时提供三样东西：工作台面板、`rea_workbench` 模型工具、两个 Agent 模式声明。
+本包是 workspace 里的本地 bundle，包名 `dsh-rea-workbench`。用目录链接安装到 profile 后，它同时提供三样东西：工作台面板、`rea_workbench` 模型工具、两个 Agent 模式声明。
 
 1. 安装/更新后新建会话，模式列表里应出现「逆向分析模式」（刷新页面即可；若没有出现，重启一次 Harness，并用 `rea_workbench action=modes` 看该模式是否带 `broken` 诊断）。
 2. 左侧栏出现“REA 工作台”图标，点击打开主面板。
@@ -130,7 +130,7 @@ node tools/gen-compat.mjs
 ## 架构
 
 ```
-cordis.patch.yml ──┬─> @local/rea-workbench (host)        ── rea_workbench 模型工具 + /rea-workbench/api
+cordis.patch.yml ──┬─> dsh-rea-workbench (host)        ── rea_workbench 模型工具 + /rea-workbench/api
                    │        └─ ctx.provide('reaWorkbench') ──> 预设解析随包技能目录
                    ├─> client.js ── main / sidebar.panellist 面板
                    ├─> preset-rea-reverse         ── 逆向分析模式（主智能体）

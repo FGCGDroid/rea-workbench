@@ -49,7 +49,7 @@ if (blocked.length > 0) {
 rmSync(publishRoot, { recursive: true, force: true })
 mkdirSync(staging, { recursive: true })
 
-for (const file of ['index.js', 'client.js', 'icon.svg', 'package.json', 'README.md', 'NOTICE.md']) {
+for (const file of ['index.js', 'client.js', 'icon.svg', 'package.json', 'README.md', 'NOTICE.md', 'LICENSE']) {
   copyFileSync(join(root, 'rea-workbench', file), join(staging, file))
 }
 for (const dir of ['locale', 'skills']) {

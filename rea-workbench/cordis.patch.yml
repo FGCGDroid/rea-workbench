@@ -10,7 +10,7 @@
 
 - insert:
     - id: rea-workbench
-      name: '@local/rea-workbench'
+      name: 'dsh-rea-workbench'
 
     # >>> 逆向分析模式 declaration >>>
     - id: preset-rea-reverse
@@ -141,7 +141,7 @@
               includeDefaultRoots: false
               customSkillDirs:
                 - !!js dshHomePath('skills')
-                - !!js ctx.get('reaWorkbench')?.paths?.skills ?? process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/rea-workbench/package.json')), 'skills')
+                - !!js ctx.get('reaWorkbench')?.paths?.skills ?? process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('dsh-rea-workbench/package.json')), 'skills')
 
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
@@ -321,7 +321,7 @@
               includeDefaultRoots: false
               customSkillDirs:
                 - !!js dshHomePath('skills')
-                - !!js ctx.get('reaWorkbench')?.paths?.skills ?? process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/rea-workbench/package.json')), 'skills')
+                - !!js ctx.get('reaWorkbench')?.paths?.skills ?? process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('dsh-rea-workbench/package.json')), 'skills')
 
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'

@@ -5,7 +5,7 @@
 <br /><br />
 
 <img src="https://img.shields.io/badge/mode-rea--reverse-0ea5e9?style=flat-square" alt="mode" />
-<img src="https://img.shields.io/badge/version-1.3.0-0ea5e9?style=flat-square" alt="version" />
+<img src="https://img.shields.io/badge/version-1.4.0-0ea5e9?style=flat-square" alt="version" />
 <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="license" />
 <img src="https://img.shields.io/badge/DSH-0.2.x-8b5cf6?style=flat-square" alt="DSH" />
 <img src="https://img.shields.io/badge/skills-19-f59e0b?style=flat-square" alt="skills" />
@@ -225,19 +225,21 @@ flowchart LR
 git clone https://github.com/FGCGDroid/rea-workbench.git
 ```
 
-在 DSH profile 中把插件目录链接为 `@local/rea-workbench`：
+在 DSH profile 中把插件目录链接为 `dsh-rea-workbench`：
 
 ```json
 {
   "dependencies": {
-    "@local/rea-workbench": "link:<绝对路径>/rea-workbench"
+    "dsh-rea-workbench": "link:<绝对路径>/rea-workbench"
   }
 }
 ```
 
 重载 DSH，新建会话时选择 **「逆向分析模式」**。
 
-> 也可以直接下载 [最新 Release](https://github.com/FGCGDroid/rea-workbench/releases/latest) 的 `local-rea-workbench-*.tgz`。
+> **从 1.3.x 升级：** 包名已从 `@local/rea-workbench` 改为 `dsh-rea-workbench`。先在插件管理里移除旧 bundle，再安装本目录/新包；两个名称不会自动互相替换。
+
+> 也可以直接下载 [最新 Release](https://github.com/FGCGDroid/rea-workbench/releases/latest) 的 `dsh-rea-workbench-*.tgz`。
 > 详细安装与目录结构见 [rea-workbench/README.md](rea-workbench/README.md)。
 
 ### 第一次分析

@@ -190,7 +190,12 @@ check('兼容覆盖段（如有）不含失效行', () => {
 
 check('package.json 暴露 package.json 并分发 skills', () => {
   const pkg = JSON.parse(fs.readFileSync(join(root, 'package.json'), 'utf8'))
+  assert.equal(pkg.name, 'dsh-rea-workbench')
+  assert.equal(workbenchRow.name, pkg.name, 'patch 工作台行名应等于包名')
+  assert.ok(pkg.author, '缺 author')
+  assert.ok(pkg.repository?.url, '缺 repository')
   assert.equal(pkg.exports['./package.json'], './package.json')
+  assert.ok(pkg.files.includes('LICENSE'), 'files 应包含 LICENSE')
   assert.ok(pkg.files.some((item) => item.startsWith('skills/')), 'files 应包含 skills/')
   assert.ok(pkg.dsh?.bundle?.patch, '缺 dsh.bundle.patch')
 })

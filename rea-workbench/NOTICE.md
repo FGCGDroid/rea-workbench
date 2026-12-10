@@ -1,6 +1,6 @@
 # 来源与致谢
 
-`@local/rea-workbench` 是本次会话中为当前 Harness profile 编写的本地插件，不是从插件市场、GitHub 仓库或 npm 包复制/下载的成品。
+`dsh-rea-workbench` 是本次会话中为当前 Harness profile 编写的本地插件，不是从插件市场、GitHub 仓库或 npm 包复制/下载的成品。
 
 ## 参考与改编
 

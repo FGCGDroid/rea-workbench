@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.0 — 2026-12-10
+
+### 变更
+
+- **包名修复**：`@local/rea-workbench` → `dsh-rea-workbench`，与 DSH 插件命名保持一致；Release 资产改为 `dsh-rea-workbench-*.tgz`。
+- 补齐 `author`、`repository`、`homepage`、`bugs`、`keywords`、`engines.dsh` 元数据。
+- `cordis.patch.yml` 的工作台行名与技能目录 `resolve()` 路径同步更新。
+- 文档、NOTICE、测试断言同步。
+
+### 升级
+
+- 从 1.3.x 升级：先在插件管理移除旧 bundle，再安装新目录/新包；两个名称不会自动互相替换。
+
 ## 1.3.0 — 2026-12-09
 
 ### 新增

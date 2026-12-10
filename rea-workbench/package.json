@@ -1,10 +1,30 @@
 {
-  "name": "@local/rea-workbench",
-  "version": "1.3.0",
+  "name": "dsh-rea-workbench",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "REA 逆向分析模式：新建会话即可选择“逆向分析模式”，由主智能体调度 REA 全家桶（静态/格式/运行时/证据），并附物品栏式分析工作台与随包技能。",
   "icon": "./icon.svg",
+  "author": "FGCGDroid",
+  "license": "MIT",
+  "homepage": "https://github.com/FGCGDroid/rea-workbench#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FGCGDroid/rea-workbench.git"
+  },
+  "bugs": {
+    "url": "https://github.com/FGCGDroid/rea-workbench/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "bundle",
+    "reverse-engineering",
+    "rea",
+    "ghidra",
+    "binary-analysis"
+  ],
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -13,6 +33,7 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "LICENSE",
     "index.js",
     "client.js",
     "cordis.patch.yml",
@@ -33,5 +54,8 @@
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.3.0-0"
   }
 }
