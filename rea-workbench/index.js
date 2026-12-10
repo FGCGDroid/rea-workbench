@@ -10,10 +10,12 @@
  * 刻意不 import 任何 @deepseek-ai/* 包：bundle 以目录链接安装时，
  * 插件模块位于工作区，Node 的 ESM 解析不到 profile 的 node_modules。
  */
-import { createWriteStream } from 'node:fs'
+import { createWriteStream, existsSync, readdirSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { createServer } from 'node:net'
 import { mkdir, readFile, readdir, rm, stat as fsStat, unlink, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { basename, delimiter, dirname, extname, isAbsolute, join, resolve as resolvePath } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -28,8 +30,18 @@ export const inject = ['tools', 'webServer']
 const API_PATH = '/rea-workbench/api'
 const UPLOAD_PATH = '/rea-workbench/upload'
 const MAX_BODY_BYTES = 2 * 1024 * 1024
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024
+/**
+ * 单次上传上限。原为 4 GiB —— 那意味着**一个请求**就能写满系统临时盘，
+ * 影响的是整台机器而不只是本应用（审计发现 N-01）。收紧到 512 MiB。
+ */
+const MAX_UPLOAD_BYTES = 512 * 1024 * 1024
+/** 累计配额：上传目录总量上限，超出则拒绝并提示清理（N-01） */
+const MAX_TOTAL_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
+/** 并发上传上限，防止并行写盘把磁盘打满（N-01） */
+const MAX_CONCURRENT_UPLOADS = 2
 const UPLOAD_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
+/** 清理间隔。原来只在插件装载时跑一次，长驻进程里 7 天过期实际不会触发（N-03） */
+const UPLOAD_PRUNE_INTERVAL_MS = 30 * 60 * 1000
 const DEFAULT_LIMIT = 100
 const MAX_TEXT = 240_000
 const CALL_TIMEOUT_MS = 65_000
@@ -76,36 +88,15 @@ class WorkbenchError extends Error {
   }
 }
 
-/** 写操作：修改 REA 分析数据库、证据包或未知项清单。 */
-const WRITE_TOOLS = new Set([
-  'set_address_name', 'set_addresses_names', 'set_comment', 'set_inline_comment',
-  'annotate_native_function', 'set_bookmark', 'unset_bookmark',
-  'record_unknown', 'update_unknown',
-  'import_evidence_bundle', 'import_managed_reconstruction', 'export_evidence_bundle',
-])
-
-/** 系统操作：启动进程/调试器/浏览器、写入文件、操作设备。 */
-const SYSTEM_TOOLS = new Set([
-  'extract_artifact', 'extract_firmware', 'export_web_scripts', 'recover_javascript_sources',
-  'capture_browser_scenario', 'capture_electron_scenario', 'capture_process_scenario',
-  'capture_native_ui_scenario', 'capture_adb_screen', 'collect_adb_bugreport',
-  'pull_adb_file', 'pull_adb_package', 'push_adb_file',
-  'install_adb_package', 'uninstall_adb_package',
-  'start_adb_activity', 'start_adb_app', 'stop_adb_app',
-  'instrument_with_frida', 'start_frida_session', 'load_frida_script', 'unload_frida_script', 'resume_frida_session',
-  'start_gdb_session', 'gdb_console',
-  'start_rizin_debug_session', 'rizin_debug_command', 'execute_rizin_command', 'cutter_command',
-  'inspect_with_objdump', 'open_jeb_project', 'observe_native_calls',
-])
-
-/** 清理与状态查询始终可用：关闭会话或读取会话状态不应被创造模式挡住。 */
-const CLEANUP_TOOLS = new Set([
-  'close_gdb_session', 'close_rizin_debug_session', 'close_frida_session', 'close_binary',
-  'gdb_session_status', 'rizin_debug_session_status', 'frida_session_status',
-])
-
-const WRITE_PATTERN = /^(set_|annotate_|record_|update_|import_|patch_|rename_|delete_|remove_)/
-const SYSTEM_PATTERN = /^(capture_|start_|stop_|install_|uninstall_|push_|pull_|collect_|instrument_|load_|unload_|resume_|execute_|gdb_|rizin_|cutter_|jeb_|frida_|export_web_|recover_|extract_)/
+// 写/系统/清理工具集合与判据统一放在 tool-policy.js（唯一真源），
+// 因为预设作用域内的收敛插件（policy.js）也要用同一份，不能各写一套。
+import {
+  CLEANUP_TOOLS,
+  SYSTEM_PATTERN,
+  SYSTEM_TOOLS,
+  WRITE_PATTERN,
+  WRITE_TOOLS,
+} from './tool-policy.js'
 
 const CATEGORY_ORDER = ['target', 'function', 'string', 'graph', 'annotate', 'platform', 'runtime', 'device', 'web', 'evidence', 'other']
 
@@ -329,7 +320,29 @@ function readBody(req) {
   })
 }
 
+/** 明确的本机回环地址。注意：若 webServer 位于反向代理之后，它会一律呈现为回环。 */
+const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+
+function remoteAddress(req) {
+  return req.socket && req.socket.remoteAddress ? String(req.socket.remoteAddress) : ''
+}
+
+/**
+ * 同源校验。两段式：
+ *   1. 来源地址**明确非回环**时直接拒绝（fail-closed）；
+ *   2. 回环或地址未知时，回落到 Origin 与 Host 比对。
+ *
+ * 第 2 段的"地址未知"分支是为了兼容非 TCP 载体（本地套接字等）不暴露 remoteAddress 的情况，
+ * 此时不放弃 Origin 校验，也不直接放行。
+ *
+ * 已知局限（审计 N-04）：本桥**没有令牌**。若用户开启远程访问且流量经本机反向代理转发，
+ * remoteAddress 会呈现为回环，此函数无法区分。彻底解决需要注入一次性令牌，
+ * 那属于跨 Host/Client 半侧改造，尚未实现，故此处只做纵深防御，不宣称已闭环。
+ */
 function sameOrigin(req) {
+  const remote = remoteAddress(req)
+  if (remote !== '' && !LOOPBACK_ADDRESSES.has(remote)) return false
+
   const origin = req.headers.origin
   const host = req.headers.host
   if (typeof origin === 'string' && origin !== '') {
@@ -339,8 +352,8 @@ function sameOrigin(req) {
       return false
     }
   }
-  const remote = req.socket && req.socket.remoteAddress ? String(req.socket.remoteAddress) : ''
-  return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
+  // 走到这里说明没有 Origin 头：只有已确认回环才放行；地址未知则拒绝（fail-closed）
+  return remote !== ''
 }
 
 function cleanPathInput(value) {
@@ -442,8 +455,37 @@ function defaultBrowsePath(ctx, state) {
   return defaultDirectory(ctx)
 }
 
+/**
+ * 上传目录：放在 DSH_HOME 下的私有目录，不再用全用户共享的 %TEMP%（审计 N-02）。
+ * 共享临时目录里其它本机用户/进程可写，存在竞争替换风险。
+ */
 function uploadDirectory() {
-  return join(tmpdir(), 'rea-workbench', 'uploads')
+  const home = process.env.DSH_HOME || join(homedir(), '.dsh')
+  return join(home, 'rea-workbench', 'uploads')
+}
+
+/** 正在进行中的上传数（N-01：并发上限） */
+let activeUploads = 0
+
+/** 统计上传目录当前占用字节数，供累计配额判定使用 */
+async function uploadBytes() {
+  const directory = uploadDirectory()
+  let entries
+  try {
+    entries = await readdir(directory)
+  } catch {
+    return 0
+  }
+  let total = 0
+  for (const entry of entries) {
+    try {
+      const info = await fsStat(join(directory, entry))
+      if (info.isFile()) total += info.size
+    } catch {
+      /* 单个文件统计失败按 0 计，不阻塞上传 */
+    }
+  }
+  return total
 }
 
 function sanitizeUploadName(value) {
@@ -484,11 +526,28 @@ async function handleUpload(req, res) {
   }
   const length = Number(req.headers['content-length'])
   if (Number.isFinite(length) && length > MAX_UPLOAD_BYTES) {
-    sendJson(res, 413, { ok: false, error: '文件超过 4 GiB 限制' })
+    sendJson(res, 413, { ok: false, error: `文件超过单次上限 ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)} MiB` })
     return
   }
+  if (activeUploads >= MAX_CONCURRENT_UPLOADS) {
+    sendJson(res, 429, { ok: false, error: `并发上传已达上限（${MAX_CONCURRENT_UPLOADS}），请等待当前上传结束` })
+    return
+  }
+
+  activeUploads += 1
   let filePath = ''
   try {
+    // 累计配额：先算已用量，再判断这次会不会超（N-01）
+    const used = await uploadBytes()
+    const incoming = Number.isFinite(length) ? length : 0
+    if (used + incoming > MAX_TOTAL_UPLOAD_BYTES) {
+      sendJson(res, 413, {
+        ok: false,
+        error: `上传目录已用 ${Math.round(used / 1024 / 1024)} MiB，超出累计配额 ${Math.round(MAX_TOTAL_UPLOAD_BYTES / 1024 / 1024)} MiB；请先清理 ${uploadDirectory()}`,
+      })
+      return
+    }
+
     const url = new URL(req.url || UPLOAD_PATH, 'http://127.0.0.1')
     const name = sanitizeUploadName(url.searchParams.get('name'))
     const directory = uploadDirectory()
@@ -499,7 +558,7 @@ async function handleUpload(req, res) {
       transform(chunk, _encoding, callback) {
         received += chunk.length
         if (received > MAX_UPLOAD_BYTES) {
-          callback(new Error('文件超过 4 GiB 限制'))
+          callback(new Error(`文件超过单次上限 ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)} MiB`))
           return
         }
         callback(null, chunk)
@@ -518,6 +577,8 @@ async function handleUpload(req, res) {
     } catch {
       /* 客户端已断开 */
     }
+  } finally {
+    activeUploads -= 1
   }
 }
 
@@ -620,6 +681,7 @@ function createState() {
     /** 授权范围声明：undefined 表示还没从磁盘读取，null 表示未声明。 */
     authorization: undefined,
     deep: null,
+    proxy: null,
     catalog: null,
     schemas: new Map(),
   }
@@ -1589,6 +1651,146 @@ async function recordUnknownFor(ctx, state, request) {
   return { op: 'unknown_record', data: result.data, evidenceId: result.evidenceId }
 }
 
+function proxyDir() {
+  const base = process.env.DSH_HOME && process.env.DSH_HOME.trim() !== ''
+    ? process.env.DSH_HOME.trim()
+    : join(homedir(), '.dsh')
+  return join(base, 'rea-workbench', 'proxy')
+}
+
+function mitmBinary() {
+  const candidates = process.platform === 'win32' ? ['mitmdump.exe', 'mitmdump'] : ['mitmdump']
+  if (process.platform === 'win32') {
+    const roots = []
+    if (process.env.APPDATA) roots.push(join(process.env.APPDATA, 'Python'))
+    if (process.env.LOCALAPPDATA) roots.push(join(process.env.LOCALAPPDATA, 'Programs', 'Python'))
+    for (const root of roots) {
+      try {
+        for (const name of readdirSync(root)) {
+          if (/^Python\d+/i.test(name)) candidates.push(join(root, name, 'Scripts', 'mitmdump.exe'))
+        }
+      } catch {
+        /* directory may not exist */
+      }
+    }
+  }
+  for (const binary of candidates) {
+    try {
+      const result = spawnSync(binary, ['--version'], { stdio: 'ignore', timeout: 4000, windowsHide: true })
+      if (result.status === 0) return binary
+    } catch {
+      /* try next */
+    }
+  }
+  return null
+}
+
+function findFreePort(start = 8080) {
+  return new Promise((resolve, reject) => {
+    let port = start
+    const attempt = () => {
+      const server = createServer()
+      server.once('error', () => {
+        server.close()
+        port += 1
+        if (port > start + 40) reject(new Error('没有可用的本地端口'))
+        else attempt()
+      })
+      server.listen(port, '127.0.0.1', () => {
+        server.close(() => resolve(port))
+      })
+    }
+    attempt()
+  })
+}
+
+function proxyStatus(state) {
+  const dir = proxyDir()
+  const running = Boolean(state.proxy && state.proxy.child && state.proxy.child.exitCode === null)
+  return {
+    op: 'proxy_status',
+    available: mitmBinary() !== null,
+    running,
+    port: running ? state.proxy.port : null,
+    caPath: join(dir, 'mitmproxy-ca-cert.pem'),
+    flowPath: state.proxy && state.proxy.flowPath ? state.proxy.flowPath : null,
+    harPath: state.proxy && state.proxy.harPath ? state.proxy.harPath : null,
+    hint: mitmBinary() === null ? '未安装 mitmproxy；先执行 pip install mitmproxy（仅本机使用）' : null,
+  }
+}
+
+async function proxyStart(ctx, state, request) {
+  if (!state.creative.enabled) {
+    throw new WorkbenchError('CREATIVE_REQUIRED', '启动本地抓包代理属于系统操作。请先在工作台开启“创造模式”。')
+  }
+  if (request.confirm !== true) {
+    throw new WorkbenchError('CONFIRM_REQUIRED', '启动本地抓包代理会在 127.0.0.1 上监听端口，执行前需要确认。')
+  }
+  const running = proxyStatus(state)
+  if (running.running) return { ...running, started: false }
+  const binary = mitmBinary()
+  if (binary === null) {
+    throw new WorkbenchError('PROXY_UNAVAILABLE', '未安装 mitmproxy。先执行 pip install mitmproxy，再重试。')
+  }
+  const dir = proxyDir()
+  await mkdir(dir, { recursive: true })
+  const port = await findFreePort(asInt(request.port, 8080, 1024, 65535))
+  const flowPath = join(dir, `flows-${Date.now()}.mitmproxy`)
+  const harPath = flowPath.replace(/\.mitmproxy$/, '.har')
+  const child = spawn(binary, [
+    '--listen-host', '127.0.0.1',
+    '-p', String(port),
+    '--set', `confdir=${dir}`,
+    '--set', `hardump=${harPath}`,
+    '-w', flowPath,
+  ], { stdio: 'ignore', windowsHide: true })
+  await new Promise((resolve) => setTimeout(resolve, 900))
+  if (child.exitCode !== null) {
+    throw new WorkbenchError('PROXY_START_FAILED', 'mitmdump 启动失败；请检查端口与安装。')
+  }
+  state.proxy = { child, port, dir, flowPath, harPath, startedAt: new Date().toISOString() }
+  return { ...proxyStatus(state), started: true }
+}
+
+async function proxyStop(state, request) {
+  if (request.confirm !== true) {
+    throw new WorkbenchError('CONFIRM_REQUIRED', '停止抓包代理前需要确认。')
+  }
+  const proxy = state.proxy
+  if (!proxy) return { op: 'proxy_stop', stopped: false, ...proxyStatus(state) }
+  try { proxy.child.kill('SIGTERM') } catch { /* ignore */ }
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  try { if (proxy.child.exitCode === null) proxy.child.kill('SIGKILL') } catch { /* ignore */ }
+  if (proxy.harPath) {
+    for (let i = 0; i < 15 && !existsSync(proxy.harPath); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+  }
+  state.proxy = { ...proxy, child: null, stoppedAt: new Date().toISOString() }
+  return { op: 'proxy_stop', stopped: true, ...proxyStatus(state) }
+}
+
+async function proxyCapture(ctx, state) {
+  const harPath = state.proxy && state.proxy.harPath ? state.proxy.harPath : null
+  if (harPath === null || !existsSync(harPath)) {
+    throw new WorkbenchError('PROXY_HAR_PENDING', 'HAR 还没生成：先停止代理，等 mitmdump 退出并写完 HAR，再读取。')
+  }
+  const result = await callRea(ctx, state, 'inspect_web_network_capture', {
+    capture_path: harPath,
+    format: 'har',
+    detail: 'summary',
+  }, { timeoutMs: 120_000 })
+  return {
+    op: 'proxy_capture',
+    flowPath: state.proxy.flowPath,
+    harPath,
+    data: result.data,
+    evidenceId: result.evidenceId,
+    limitations: result.limitations,
+    limitationsZh: result.limitationsZh,
+  }
+}
+
 async function getFunctionCfg(ctx, state, request) {
   await requireOpen(ctx, state)
   if (isContainerTarget(state)) {
@@ -1795,10 +1997,32 @@ async function annotateApply(ctx, state, request) {
   return { op: 'annotate_apply', applied: Object.keys(names).length, data: result.data, evidenceId: result.evidenceId }
 }
 
+function segmentLength(segment) {
+  if (segment && segment.length !== undefined && segment.length !== null) return segment.length
+  const start = Number.parseInt(segment?.start, 16)
+  const end = Number.parseInt(segment?.end, 16)
+  if (Number.isFinite(start) && Number.isFinite(end) && end >= start) return end - start
+  return ''
+}
+
+function permissionLabel(value) {
+  if (Array.isArray(value)) return value.join('')
+  if (typeof value === 'string') return value
+  if (value && typeof value === 'object') {
+    if ('readable' in value || 'writable' in value || 'executable' in value) {
+      return `${value.readable !== false ? 'r' : '-'}${value.writable === true ? 'w' : '-'}${value.executable === true ? 'x' : '-'}`
+    }
+    return value.available === true ? 'r-x' : 'r--'
+  }
+  return ''
+}
+
 function buildReport(state, request) {
   const overview = state.overview ?? {}
   const target = state.target ?? {}
-  const segments = Array.isArray(overview.segments) ? overview.segments : (state.segments ?? [])
+  const segments = Array.isArray(state.segments) && state.segments.length > 0
+    ? state.segments
+    : (Array.isArray(overview.segments) ? overview.segments : [])
   const procedures = state.procedures ?? []
   const strings = state.strings ?? []
   const notes = asString(request.notes).trim()
@@ -1869,8 +2093,7 @@ function buildReport(state, request) {
     lines.push('| 名称 | 起始 | 结束 | 长度 | 权限 |')
     lines.push('| --- | --- | --- | ---: | --- |')
     for (const segment of segments.slice(0, 60)) {
-      const permissions = segment.permissions ?? segment.flags ?? ''
-      lines.push(`| ${segment.name ?? ''} | ${segment.start ?? ''} | ${segment.end ?? ''} | ${segment.length ?? ''} | ${Array.isArray(permissions) ? permissions.join('') : permissions} |`)
+      lines.push(`| ${segment.name ?? ''} | ${segment.start ?? ''} | ${segment.end ?? ''} | ${segmentLength(segment)} | ${permissionLabel(segment)} |`)
     }
     lines.push('')
   }
@@ -2175,6 +2398,18 @@ async function handle(ctx, state, request, caller = 'ui') {
   if (op === 'cfg') {
     return { op: 'cfg', ...(await getFunctionCfg(ctx, state, request)) }
   }
+  if (op === 'proxy_status') {
+    return proxyStatus(state)
+  }
+  if (op === 'proxy_start') {
+    return await proxyStart(ctx, state, request)
+  }
+  if (op === 'proxy_stop') {
+    return await proxyStop(state, request)
+  }
+  if (op === 'proxy_capture') {
+    return await proxyCapture(ctx, state)
+  }
   if (op === 'coverage') {
     return { op: 'coverage', ...(await deepCoverage(ctx, state)) }
   }
@@ -2309,6 +2544,13 @@ async function handle(ctx, state, request, caller = 'ui') {
       const result = await callRea(ctx, state, 'binary_overview', {})
       state.overview = result.data && typeof result.data === 'object' ? result.data : {}
     }
+    if (state.segments === null) {
+      try {
+        await listSegments(ctx, state, {})
+      } catch {
+        state.segments = []
+      }
+    }
     if (request.includeFunctions !== false && state.procedures === null) {
       try {
         const result = await callRea(ctx, state, 'list_procedures', {})
@@ -2356,8 +2598,8 @@ function toolDefinition(ctx, state) {
       properties: {
         action: {
           type: 'string',
-          enum: ['status', 'open', 'overview', 'procedures', 'strings', 'function', 'cfg', 'xrefs', 'call_graph', 'segments', 'names', 'bytes', 'search_bytes', 'report', 'close', 'mode', 'modes', 'ledger', 'readiness', 'evidence_view', 'recipe', 'diff_functions', 'unknowns', 'unknown_record', 'analyze_batch', 'coverage', 'deep_scan', 'deep_rows', 'annotate_plan', 'annotate_apply', 'authorization', 'catalog', 'invoke'],
-          description: '要执行的分析动作。catalog 列出 REA 工具目录；invoke 调用目录中的某个工具；mode 读取创造模式状态；modes 列出 Harness 已注册的 Agent 模式（含挂载失败诊断）；ledger 读取本次会话的证据台账（证据 ID、限制、未解项）；readiness 读取 REA 会话/提供器/工具可用性；evidence_view 用证据 ID 查看父证据视图（默认 summary）；recipe 跑内置分析配方；diff_functions 对比两个函数；cfg 取单个函数的基本块与后继边（用于 CFG 视图）；unknowns/unknown_record 未解问题；analyze_batch 批量函数分析；coverage 读取深度覆盖进度；deep_scan 扫描下一批函数并记录证据；deep_rows 读取已扫描函数表；annotate_plan/annotate_apply 批量改名计划与应用（写操作需要创造模式）；authorization 读取用户在工作台填写的授权范围声明（补丁流程用）。',
+          enum: ['status', 'open', 'overview', 'procedures', 'strings', 'function', 'cfg', 'xrefs', 'call_graph', 'segments', 'names', 'bytes', 'search_bytes', 'report', 'close', 'mode', 'modes', 'ledger', 'readiness', 'evidence_view', 'recipe', 'diff_functions', 'unknowns', 'unknown_record', 'analyze_batch', 'coverage', 'deep_scan', 'deep_rows', 'proxy_start', 'proxy_status', 'proxy_stop', 'proxy_capture', 'annotate_plan', 'annotate_apply', 'authorization', 'catalog', 'invoke'],
+          description: '要执行的分析动作。catalog 列出 REA 工具目录；invoke 调用目录中的某个工具；mode 读取创造模式状态；modes 列出 Harness 已注册的 Agent 模式（含挂载失败诊断）；ledger 读取本次会话的证据台账（证据 ID、限制、未解项）；readiness 读取 REA 会话/提供器/工具可用性；evidence_view 用证据 ID 查看父证据视图（默认 summary）；recipe 跑内置分析配方；diff_functions 对比两个函数；cfg 取单个函数的基本块与后继边（用于 CFG 视图）；unknowns/unknown_record 未解问题；analyze_batch 批量函数分析；coverage 读取深度覆盖进度；deep_scan 扫描下一批函数并记录证据；deep_rows 读取已扫描函数表；proxy_start/proxy_status/proxy_stop/proxy_capture 管理本机 mitmproxy 抓包代理（需要创造模式 + 确认，仅监听 127.0.0.1）；annotate_plan/annotate_apply 批量改名计划与应用（写操作需要创造模式）；authorization 读取用户在工作台填写的授权范围声明（补丁流程用）。',
         },
         path: { type: 'string', description: 'open 动作的目标文件路径；支持绝对路径、相对路径或 PATH 中的文件名。' },
         format: { type: 'string', description: 'open 动作的格式；默认 auto。raw-binary 需要同时提供 architecture 和 entry_point。' },
@@ -2392,6 +2634,7 @@ function toolDefinition(ctx, state) {
         domain: { type: 'string', description: 'unknown_record 的领域标签。' },
         procedures: { type: 'array', items: { type: 'string' }, description: 'analyze_batch 要分析的函数名/地址列表（最多 12 个）。' },
         includeExternal: { type: 'boolean', description: 'deep_scan 是否也分析外部函数（默认只分析本地函数）。' },
+        port: { type: 'integer', minimum: 1024, maximum: 65535, description: 'proxy_start 的本地监听端口（默认 8080，只绑 127.0.0.1）。' },
         prefix: { type: 'string', description: 'annotate_plan 的命名前缀。' },
         items: { type: 'array', items: { type: 'object', additionalProperties: true }, description: 'annotate_apply 的改名项（address + proposed）。' },
         template: { type: 'string', enum: ['default', 'vuln', 'license', 'feature', 'diff', 'malware'], description: 'report 的报告模板。' },
@@ -2434,6 +2677,10 @@ function toolDefinition(ctx, state) {
         else if (action === 'unknown_record') result = await handle(ctx, state, { op: 'unknown_record', question: args.question, severity: args.severity, domain: args.domain }, 'agent')
         else if (action === 'analyze_batch') result = await handle(ctx, state, { op: 'analyze_batch', procedures: args.procedures }, 'agent')
         else if (action === 'cfg') result = await handle(ctx, state, { op: 'cfg', procedure: args.procedure }, 'agent')
+        else if (action === 'proxy_status') result = await handle(ctx, state, { op: 'proxy_status' }, 'agent')
+        else if (action === 'proxy_start') result = await handle(ctx, state, { op: 'proxy_start', port: args.port, confirm: args.confirm === true }, 'agent')
+        else if (action === 'proxy_stop') result = await handle(ctx, state, { op: 'proxy_stop', confirm: args.confirm === true }, 'agent')
+        else if (action === 'proxy_capture') result = await handle(ctx, state, { op: 'proxy_capture' }, 'agent')
         else if (action === 'coverage') result = await handle(ctx, state, { op: 'coverage' }, 'agent')
         else if (action === 'deep_scan') result = await handle(ctx, state, { op: 'deep_scan', limit: args.limit, includeExternal: args.includeExternal === true }, 'agent')
         else if (action === 'deep_rows') result = await handle(ctx, state, { op: 'deep_rows', query: args.query, offset: args.offset, limit: args.limit }, 'agent')
@@ -2492,7 +2739,12 @@ export function apply(ctx) {
     handler: handleUpload,
   }))
   ctx.effect(() => {
+    // 装载时清一次，并起一个定时器周期性清理 —— 原来只在装载时跑一次，
+    // 长驻进程里 7 天过期实际永远不会触发（审计 N-03）。
     void pruneUploads()
+    const timer = setInterval(() => { void pruneUploads() }, UPLOAD_PRUNE_INTERVAL_MS)
+    if (typeof timer.unref === 'function') timer.unref()
+    return () => clearInterval(timer)
   })
   ctx.effect(() => ctx.tools.register(toolDefinition(ctx, state)))
 

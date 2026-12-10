@@ -3,10 +3,10 @@
   "version": "1.4.0",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "description": "REA 逆向分析模式：新建会话即可选择“逆向分析模式”，由主智能体调度 REA 全家桶（静态/格式/运行时/证据），并附物品栏式分析工作台与随包技能。",
   "icon": "./icon.svg",
   "author": "FGCGDroid",
-  "license": "MIT",
   "homepage": "https://github.com/FGCGDroid/rea-workbench#readme",
   "repository": {
     "type": "git",
@@ -27,6 +27,9 @@
   ],
   "exports": {
     ".": "./index.js",
+    "./guard": "./guard.js",
+    "./policy": "./policy.js",
+    "./tool-policy": "./tool-policy.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
@@ -35,6 +38,9 @@
   "files": [
     "LICENSE",
     "index.js",
+    "guard.js",
+    "policy.js",
+    "tool-policy.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
@@ -43,6 +49,10 @@
     "README.md",
     "NOTICE.md"
   ],
+  "scripts": {
+    "test": "node --test --test-isolation=none test/smoke.test.mjs test/policy.test.mjs test/guard.test.mjs",
+    "check": "node --check index.js && node --check policy.js"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

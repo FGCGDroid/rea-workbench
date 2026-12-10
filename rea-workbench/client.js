@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/rea-workbench',
+  id: 'dsh-rea-workbench',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -89,6 +89,21 @@ window.__ModuleLoader__.load({
       cfgLoading: '正在取 CFG…',
       exportDossier: '导出档案',
       dossierTitle: '函数档案',
+      proxyTab: '抓包',
+      proxyTitle: '本机抓包代理',
+      proxyStart: '启动代理',
+      proxyStop: '停止代理',
+      proxyCapture: '读取抓包',
+      proxyPort: '端口',
+      proxyCA: 'CA 证书',
+      proxyHint: '只监听 127.0.0.1；需手动把客户端 HTTP 代理指到本机端口，并只在自己的设备上信任 CA。',
+      proxyNotInstalled: '未安装 mitmproxy：先执行 pip install mitmproxy。',
+      proxyNeedCreative: '启动代理需要先在工作台开启创造模式。',
+      proxyRunning: '代理运行中',
+      proxyStopped: '代理未运行',
+      proxyNoFlows: '还没有抓到流量；让客户端走代理后再点“读取抓包”。',
+      proxyStopFirst: '先停止代理，HAR 会在 mitmdump 退出时写完，再读取。',
+      proxyResult: '抓包结果',
       info: '信息',
       refs: '引用',
       copy: '复制',
@@ -414,6 +429,21 @@ window.__ModuleLoader__.load({
       cfgLoading: 'Loading CFG…',
       exportDossier: 'Export dossier',
       dossierTitle: 'Function dossier',
+      proxyTab: 'Capture',
+      proxyTitle: 'Local capture proxy',
+      proxyStart: 'Start proxy',
+      proxyStop: 'Stop proxy',
+      proxyCapture: 'Read capture',
+      proxyPort: 'Port',
+      proxyCA: 'CA certificate',
+      proxyHint: 'Listens on 127.0.0.1 only. Point your own client HTTP proxy at this port and trust the CA only on your own device.',
+      proxyNotInstalled: 'mitmproxy is not installed: run pip install mitmproxy first.',
+      proxyNeedCreative: 'Start the proxy after enabling creative mode in the workbench.',
+      proxyRunning: 'Proxy running',
+      proxyStopped: 'Proxy stopped',
+      proxyNoFlows: 'No flows yet. Send client traffic through the proxy, then read the capture.',
+      proxyStopFirst: 'Stop the proxy first; mitmdump writes the HAR on exit, then read it.',
+      proxyResult: 'Capture result',
       info: 'Info',
       refs: 'References',
       copy: 'Copy',
@@ -1380,6 +1410,101 @@ window.__ModuleLoader__.load({
                   h('td', null, item.severity ?? ''),
                   h('td', null, item.status ?? ''))))))),
         modal ? h(InfoModal, { t, title: modal.title, value: modal.value, onClose: () => setModal(null) }) : null)
+    }
+
+    function ProxyTab({ t, api, run, status, creative, onConfirm }) {
+      const [proxy, setProxy] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+      const [result, setResult] = React.useState(null)
+      const [error, setError] = React.useState('')
+
+      const load = async () => {
+        try {
+          setProxy(await api('proxy_status'))
+          setError('')
+        } catch (e) {
+          setError(String(e?.message || e))
+        }
+      }
+
+      React.useEffect(() => { void load() }, [])
+
+      const start = async () => {
+        if (!creative?.enabled) {
+          setError(t('proxyNeedCreative'))
+          return
+        }
+        if (typeof onConfirm === 'function') {
+          const ok = await onConfirm({ tool: 'proxy_start', risk: 'system', args: {} })
+          if (!ok) return
+        }
+        setBusy(true)
+        try {
+          setProxy(await run('proxy_start', () => api('proxy_start', { confirm: true })))
+          setError('')
+        } catch (e) {
+          setError(String(e?.message || e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const stop = async () => {
+        if (typeof onConfirm === 'function') {
+          const ok = await onConfirm({ tool: 'proxy_stop', risk: 'system', args: {} })
+          if (!ok) return
+        }
+        setBusy(true)
+        try {
+          setProxy(await run('proxy_stop', () => api('proxy_stop', { confirm: true })))
+          setError('')
+        } catch (e) {
+          setError(String(e?.message || e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const capture = async () => {
+        setBusy(true)
+        try {
+          setResult(await run('proxy_capture', () => api('proxy_capture')))
+          setError('')
+        } catch (e) {
+          setError(String(e?.message || e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      return h('div', null,
+        h('div', { className: 'rea-section' },
+          h('div', { className: 'rea-section-head' },
+            h('span', null, t('proxyTitle')),
+            h('span', { className: 'rea-grow' }),
+            h('span', { className: 'rea-muted' }, proxy?.running ? t('proxyRunning') : t('proxyStopped'))),
+          h('div', { className: 'rea-section-body' },
+            h('div', null,
+              proxy === null
+                ? h('div', { className: 'rea-muted' }, t('loading'))
+                : h('div', null,
+                  h('div', { className: 'rea-meta', style: { marginBottom: '8px' } },
+                    h('div', { className: 'row' }, h('div', { className: 'k' }, t('proxyPort')), h('div', { className: 'v mono' }, proxy.port ?? '—')),
+                    h('div', { className: 'row' }, h('div', { className: 'k' }, t('proxyCA')), h('div', { className: 'v mono', style: { overflowWrap: 'anywhere' } }, proxy.caPath ?? '—'))),
+                  proxy.available === false ? h('div', { className: 'rea-note' }, t('proxyNotInstalled')) : null,
+                  h('div', { className: 'rea-actions', style: { flexWrap: 'wrap' } },
+                    h(Btn, { small: true, kind: 'primary', disabled: busy || proxy.running || !proxy.available, onClick: () => { void start() } }, t('proxyStart')),
+                    h(Btn, { small: true, disabled: busy || !proxy.running, onClick: () => { void stop() } }, t('proxyStop')),
+                    h(Btn, { small: true, disabled: busy || proxy.running, onClick: () => { void capture() } }, t('proxyCapture')),
+                    proxy.caPath ? h(CopyButton, { t, text: proxy.caPath, small: true }) : null),
+                  proxy.running ? h('div', { className: 'rea-muted', style: { marginTop: '6px' } }, t('proxyStopFirst')) : null,
+                  h('div', { className: 'rea-muted', style: { marginTop: '8px' } }, t('proxyHint'))),
+              error ? h('div', { className: 'rea-note', style: { color: 'var(--dsw-alias-state-error-primary)' } }, error) : null))),
+        result ? h('div', { className: 'rea-section', style: { marginTop: '10px' } },
+          h('div', { className: 'rea-section-head' }, h('span', null, t('proxyResult')), h('span', { className: 'rea-grow' }), h(CopyButton, { t, text: jsonPretty(result.data ?? result), small: true })),
+          h('div', { className: 'rea-section-body' },
+            h('pre', { className: 'rea-code', style: { maxHeight: '50vh', overflow: 'auto' } }, jsonPretty(result.data ?? result))))
+          : null)
     }
 
     function OverviewTab({ t, overview, status, target, container, recent, onOpenRecent, onNavigate, onReport, onReadiness }) {
@@ -3433,6 +3558,7 @@ window.__ModuleLoader__.load({
         ['functions', t('functions'), tabCounts.functions],
         ['strings', t('strings'), tabCounts.strings],
         ['data', t('data')],
+        ['proxy', t('proxyTab')],
         ['graph', t('graph')],
         ['evidence', t('evidenceTab'), ledger.total || undefined],
         ['report', t('report')],
@@ -3562,7 +3688,9 @@ window.__ModuleLoader__.load({
                   })
                   : tab === 'data'
                     ? h(DataTab, { t, api, run, status })
-                    : tab === 'graph'
+                    : tab === 'proxy'
+                      ? h(ProxyTab, { t, api, run, status, creative, onConfirm: (payload) => askConfirm({ kind: 'invoke', ...payload }) })
+                      : tab === 'graph'
                       ? h(GraphTab, { t, api, run, status, onOpenProcedure: openProcedure })
                       : tab === 'evidence'
                         ? h(EvidenceTab, { t, ledger, onView: openEvidence, onRefresh: refreshLedger })

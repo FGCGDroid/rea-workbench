@@ -39,6 +39,10 @@ const reaDefinitions = [
     normalized_result: { document: 'test.exe', procedure_count: 2, string_count: 1, segment_count: 1, segments: [] },
     evidence_id: 'ev_overview',
   }),
+  reaTool('list_segments', {
+    normalized_result: [{ name: 'code', start: '0x1000', end: '0x1100', readable: true, writable: false, executable: true }],
+    evidence_id: 'ev_segments',
+  }),
   reaTool('list_procedures', {
     normalized_result: [{ address: '0x1000', value: 'main' }, { address: '0x1100', value: 'helper' }],
     evidence_id: 'ev_procs',
@@ -273,6 +277,19 @@ check('CFG 返回基本块与后继边', async () => {
   assert.equal(json.blocks.length, 2)
   assert.equal(json.blocks[0].successors[0], '0x1010')
   assert.equal(json.blocks[1].end, '0x1020')
+})
+
+check('抓包代理状态返回可用性', async () => {
+  const { json } = await post({ op: 'proxy_status' })
+  assert.equal(json.ok, true, json.error)
+  assert.equal(typeof json.available, 'boolean')
+  assert.equal(json.running, false)
+})
+
+check('报告包含段长度与 rwx 权限', async () => {
+  const report = await post({ op: 'report', includeFunctions: false, includeStrings: false })
+  assert.equal(report.json.ok, true, report.json.error)
+  assert.match(report.json.markdown, /\| code \| 0x1000 \| 0x1100 \| 256 \| r-x \|/)
 })
 
 check('未解问题读取与登记', async () => {

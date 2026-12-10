@@ -5,6 +5,9 @@
 ### 变更
 
 - **包名修复**：`@local/rea-workbench` → `dsh-rea-workbench`，与 DSH 插件命名保持一致；Release 资产改为 `dsh-rea-workbench-*.tgz`。
+- **目录迁移**：插件从 `插件合集V2.0\rea逆向` 移入本仓库 `rea-workbench/`，profile 链接改为 `dsh-rea-workbench` → 本仓库。
+- 补齐 `guard.js` 到 `files`，保留 `guard` / `policy` / `tool-policy` 导出。
+- 修复报告「内存段」表的长度与权限列：按 `list_segments` 计算长度，权限输出 `r-x` / `rw-`。
 - 补齐 `author`、`repository`、`homepage`、`bugs`、`keywords`、`engines.dsh` 元数据。
 - `cordis.patch.yml` 的工作台行名与技能目录 `resolve()` 路径同步更新。
 - 文档、NOTICE、测试断言同步。
