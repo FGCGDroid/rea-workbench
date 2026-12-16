@@ -5,7 +5,7 @@
 <br /><br />
 
 <img src="https://img.shields.io/badge/mode-rea--reverse-0ea5e9?style=flat-square" alt="mode" />
-<img src="https://img.shields.io/badge/version-1.4.1-0ea5e9?style=flat-square" alt="version" />
+<img src="https://img.shields.io/badge/version-1.4.2-0ea5e9?style=flat-square" alt="version" />
 <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="license" />
 <img src="https://img.shields.io/badge/DSH-0.2.x-8b5cf6?style=flat-square" alt="DSH" />
 <img src="https://img.shields.io/badge/skills-19-f59e0b?style=flat-square" alt="skills" />

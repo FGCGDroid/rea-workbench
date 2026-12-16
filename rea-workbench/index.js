@@ -911,6 +911,17 @@ function clipDescription(value) {
   return text.length > 320 ? `${text.slice(0, 317)}…` : text
 }
 
+function listToolDefinitions(ctx, scope) {
+  const tools = ctx.tools
+  if (tools && typeof tools.getAll === 'function') {
+    return scope === undefined ? tools.getAll() : tools.getAll(scope)
+  }
+  if (tools && typeof tools.definitions === 'function') {
+    return scope === undefined ? tools.definitions() : tools.definitions(scope)
+  }
+  return []
+}
+
 /**
  * 枚举 ctx.tools 中的全部 mcp__rea__* 定义。
  * 优先根作用域，再依次尝试每个活动 Agent 的作用域；同名工具只保留第一个。
@@ -929,7 +940,7 @@ function reaDefinitions(ctx) {
   for (const scope of scopes) {
     let definitions = []
     try {
-      definitions = scope === undefined ? ctx.tools.definitions() : ctx.tools.definitions(scope)
+      definitions = listToolDefinitions(ctx, scope)
     } catch {
       continue
     }

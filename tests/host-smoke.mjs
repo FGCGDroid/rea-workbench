@@ -111,6 +111,7 @@ function createHarness() {
       register(definition) { tools.set(definition.name, definition) },
       get(name) { return tools.get(name) },
       definitions() { return [...tools.values()] },
+      getAll() { return [...tools.values()] },
     },
     webServer: {
       register(route) { routes.set(route.path, route); return () => {} },
@@ -159,6 +160,7 @@ check('catalog 列出 REA 工具并分级', async () => {
   const { json } = await post({ op: 'catalog' })
   assert.equal(json.ok, true, json.error)
   assert.ok(json.tools.length >= 4)
+  assert.equal(json.source, 'tools')
   const byName = new Map(json.tools.map((tool) => [tool.name, tool]))
   assert.equal(byName.get('set_comment').risk, 'write')
 })

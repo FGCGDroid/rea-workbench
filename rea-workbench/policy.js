@@ -23,7 +23,9 @@ export function apply(ctx) {
   ctx.effect(() => {
     let registered
     try {
-      const definitions = ctx.tools.definitions()
+      const definitions = typeof ctx.tools.getAll === 'function'
+        ? ctx.tools.getAll()
+        : ctx.tools.definitions()
       registered = new Set(
         (Array.isArray(definitions) ? definitions : [])
           .map((definition) => definition?.name)

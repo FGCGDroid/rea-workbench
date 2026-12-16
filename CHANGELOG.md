@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.2 — 2026-12-16
+
+### 修复
+
+- **DSH 0.3.0 工具注册表 API**：`ctx.tools.definitions()` 已移除，改用 `ctx.tools.getAll()`（保留旧版回退）。
+- 修复工作台提示「未检测到已连接的 REA 工具，当前显示内置目录」：catalog 现在从实时工具注册表读取 207 个 REA 工具，`source` 恢复为 `tools`。
+- `policy.js` 同步改用 `getAll()`，避免预设作用域收敛失效。
+
 ## 1.4.1 — 2026-12-14
 
 ### 修复
