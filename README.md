@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.png" width="100%" alt="rea-workbench · REA 逆向分析模式 · Evidence-first reverse engineering for DeepSeek Harness" />
+<img src="https://raw.githubusercontent.com/FGCGDroid/rea-workbench/main/assets/banner.png" width="100%" alt="rea-workbench · REA 逆向分析模式 · Evidence-first reverse engineering for DeepSeek Harness" />
 
 <br /><br />
 
@@ -46,8 +46,8 @@
 
 <table>
 <tr>
-<td width="50%"><img src="assets/workbench.png" alt="rea-workbench 深色工作台" /></td>
-<td width="50%"><img src="assets/workbench-light.png" alt="rea-workbench 浅色工作台" /></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/FGCGDroid/rea-workbench/main/assets/workbench.png" alt="rea-workbench 深色工作台" /></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/FGCGDroid/rea-workbench/main/assets/workbench-light.png" alt="rea-workbench 浅色工作台" /></td>
 </tr>
 <tr>
 <td align="center"><sub>深色</sub></td>
@@ -60,7 +60,7 @@
 ## 🎬 30 秒演示
 
 <p align="center">
-  <img src="assets/demo.gif" width="760" alt="rea-reverse 终端演示：open → coverage → deep_scan → cfg → report" />
+  <img src="https://raw.githubusercontent.com/FGCGDroid/rea-workbench/main/assets/demo.gif" width="760" alt="rea-reverse 终端演示：open → coverage → deep_scan → cfg → report" />
 </p>
 
 <p align="center"><sub>终端示意 · open → coverage → deep_scan → cfg → report</sub></p>
