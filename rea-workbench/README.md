@@ -7,7 +7,16 @@
 - **逆向分析模式**（`rea-reverse`）：主智能体人设 + 随包技能 + REA 工具。工作流是五段式：分诊 → 地图 → 深挖 → 验证 → 交付；硬约束是“地址/函数名/调用关系必须来自工具结果”，并区分 observed / derived / inferred。
 - **逆向分析执行角色**（`rea-reverse-worker`）：由主会话用 `subagent` 派发的**叶子**角色，只做任务指定的分析（批量静态分析、平台解析、运行时观察），不委派、不做写操作。DSH 的预设声明没有隐藏标记，所以它也会出现在模式列表里——**请不要手动选择它**。
 - **随包技能**：`rea-triage`、`rea-function-analysis`、`rea-string-xrefs`、`rea-call-graph`、`rea-platform-routing`、`rea-annotation`、`rea-runtime`、`rea-evidence-report`、`rea-deep-coverage`、`rea-feature-trace`、`rea-version-compare`、`rea-unknowns-audit`、`rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-crypto`、`rea-protocol`、`rea-patch-and-sign`（19 个）。技能根优先扫 `$DSH_HOME/skills`，再扫包内 `skills/`，用户自己的同名技能优先。
-- **与创造模式的关系**：默认只读；开启时选择能力（`write` / `system` / `network`）、可选目标路径前缀和有效期（默认 30 分钟，自动过期）。改名/注释/书签等写操作、调试器/浏览器/设备等系统操作仍逐次确认；模型不能开启。主模式由 `guard` 在代码层拦截顶层直呼，叶子角色由 `policy` 收敛写/系统工具。
+- **与创造模式的关系**：默认只读；开启时选择能力（`write` / `system` / `network`）、可选目标路径前缀和有效期（默认 30 分钟，自动过期）。改名/注释/书签等写操作、调试器/浏览器/设备等系统操作仍逐次确认；模型不能开启。主模式由 `guard` 对真实 `mcp__rea__*` 写/系统工具做顶层拦截，叶子角色由 `policy` 在作用域内 `restrict` 收敛。
+
+### 代码层门禁（1.4.6）
+
+- `tool-policy.js` 是写/系统工具集合的唯一真源；DSH 实际注册名带 `mcp__rea__` 前缀，判定前先剥前缀，传给 `restrict({ deny })` 的仍是真实公共名。
+- 主模式预设挂 `rea-tool-guard`：模型顶层直呼写/系统原生工具会被拒绝，错误原因带 `[REA_TOOL_GATED]`；经 `rea_workbench` 的授权/确认通路发起的嵌套调用放行。
+- 叶子执行角色预设挂 `rea-tool-policy`：优先按完整公共名清单 `mcp__rea__*` 提前 `restrict`，不依赖预设加载时 `getAll()` 是否能看到继承工具；旧版 DSH 拒绝未注册名字时退回已注册门禁集合。
+- 完整 `restrict` 和回退 `restrict` 都失败时记录 `warn` 并放行，不阻断预设；当前 DSH 0.4.0-alpha.2 实测不会走到该降级路径。
+- `callRea` 中央能力门禁与界面 `invokeTool` 共用同一套能力/到期/目标前缀判定，内部调用也不能绕过。
+- 实测：真实 `rea-reverse` 会话直呼 `mcp__rea__set_comment` 返回 `[REA_TOOL_GATED]`；只读 `mcp__rea__binary_session` 成功；`rea-reverse-worker` 工具列表不再包含写工具。
 
 ### 指令优先级
 
@@ -99,7 +108,7 @@ node tools/gen-compat.mjs
 
 ## 安装
 
-本包是 workspace 里的本地 bundle，已通过目录链接安装到当前 profile（`dsh-rea-workbench` → 本仓库目录），并列入 `dsh.profile.bundles`。它同时提供三样东西：工作台面板、`rea_workbench` 模型工具、两个 Agent 模式声明。
+本包是 DeepSeek Harness 的本地 bundle，提供工作台面板、`rea_workbench` 模型工具、两个 Agent 模式声明，以及随包技能。
 
 1. 安装/更新后新建会话，模式列表里应出现「逆向分析模式」（刷新页面即可；若没有出现，重启一次 Harness，并用 `rea_workbench action=modes` 看该模式是否带 `broken` 诊断）。
 2. 左侧栏出现“REA 工作台”图标，点击打开主面板。
@@ -121,12 +130,12 @@ node tools/gen-compat.mjs
 
 ### 创造模式与物品栏
 
-1. 点标题栏右侧的“创造模式”，阅读风险说明并确认；标题栏会出现创造模式横幅，面板顶部加一条品牌色描边。
-2. 打开“物品栏”标签：左侧是工具目录，可按分类筛选或搜索；右侧是运行器。
+1. 点标题栏右侧的“创造模式”，选择能力（`write` / `system` / `network`）、有效期（默认 30 分钟，可选 15/30/60/120 分钟）和可选目标路径前缀并确认；标题栏会出现创造模式横幅，显示能力、前缀和到期时间。
+2. 点「展开高级标签」→“物品栏”：左侧是工具目录，可按分类筛选或搜索；右侧是运行器。
 3. 工具参数来自 REA 的 JSON Schema：简单参数生成表单，复杂参数（对象、对象数组、联合类型）切到 JSON 模式直接编辑。
 4. 只读工具点“运行工具”即可；写操作/系统操作会先弹出确认框，列出工具名、风险等级与完整参数，确认后才真正调用。
 5. 收藏与最近使用保存在浏览器 localStorage；面板关闭后仍然保留。
-6. 关闭创造模式立即恢复只读语义；已经发出的调用不会被回滚。
+6. 授权到期、关闭创造模式或修改目标导致前缀不匹配时，后续写/系统调用会被拒绝；已经发出的调用不会被回滚。
 
 ## 架构
 
@@ -151,17 +160,18 @@ cordis.patch.yml ──┬─> dsh-rea-workbench (host)        ── rea_workbe
 
 - `node tests/host-smoke.mjs`：用假 ctx / 假 REA 工具验证工具目录、只读 invoke、创造模式门禁与模型工具动作。
 - `node tests/client-render.mjs`：用极简 React 钩子桩渲染面板，走通“物品栏 → 选工具 → 运行 → 确认”的交互路径。
-- `node tests/preset-yaml.mjs`：校验模式声明（字段、插件 id、agentPreset、叶子约束）、兼容覆盖段与技能 frontmatter。
+- `node tests/preset-yaml.mjs`：校验模式声明（字段、插件 id、agentPreset、叶子约束）、上传版预设的 guard/policy 行、兼容覆盖段与技能 frontmatter。
+- `node --test rea-workbench/test/smoke.test.mjs rea-workbench/test/policy.test.mjs rea-workbench/test/guard.test.mjs`：插件 Host、guard/policy、真实 `mcp__rea__*` 公共名和上传路由。
 - `node tools/gen-compat.mjs`：从已安装的红队/蓝队插件重新生成兼容覆盖段（升级它们之后运行）。
 
-三者都不连接真实 Harness，也不触发真实分析。
+以上自动化测试都不触发真实分析；guard/policy 另有真实 DSH 0.4.0-alpha.2 会话实测。
 
 ## 限制
 
 - 工作台只调用 REA 已提供的分析工具；它不实现自己的反编译器或符号恢复。
 - 写操作是否成功取决于当前 REA 提供器：例如 Ghidra Windows P0 不支持分析数据库变更，调用会返回提供器的错误；工作台只负责转发并原样显示结果。
-- 创造模式只解除工作台自己的门禁；REA 侧的提供器限制、策略与审批仍然生效。
-- 模型工具不能开启创造模式；智能体只能在用户已开启时调用写操作/系统工具，并且必须显式 `confirm: true`。
+- 创造模式只解除工作台自己的能力/确认门禁；REA 侧的提供器限制、策略与审批仍然生效，主模式 guard 与叶子 policy 继续在预设作用域拦截原生写/系统工具。
+- 模型工具不能开启创造模式，也不能代设能力、有效期或目标前缀；智能体只能在用户已授权时调用写操作/系统工具，并且必须显式 `confirm: true`。
 - 调用图只包含 REA 已解析的直接调用；间接调用和未解析目标仍是未知。
 - 函数、字符串和段的数量是 REA 提供器清单的计数，不代表未定义数据或未识别函数不存在。
 - 首次分析大型目标可能超时；需要更长超时时应调整 REA MCP 客户端的 `toolCallTimeoutMs`，而不是修改本插件。
