@@ -23,6 +23,6 @@ jobs:
           DSH_PROFILE_DIR: ${{ github.workspace }}
         run: node tests/preset-yaml.mjs
       - name: Plugin unit tests (guard / policy / host)
-        run: node --test --test-isolation=none rea-workbench/test/smoke.test.mjs rea-workbench/test/policy.test.mjs rea-workbench/test/guard.test.mjs
+        run: node --test rea-workbench/test/smoke.test.mjs rea-workbench/test/policy.test.mjs rea-workbench/test/guard.test.mjs
       - name: Publish script syntax
         run: node --check tools/publish-upload.mjs
