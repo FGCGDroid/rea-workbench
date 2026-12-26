@@ -5,7 +5,7 @@
 <br /><br />
 
 <img src="https://img.shields.io/badge/mode-rea--reverse-0ea5e9?style=flat-square" alt="mode" />
-<img src="https://img.shields.io/badge/version-1.4.4-0ea5e9?style=flat-square" alt="version" />
+<img src="https://img.shields.io/badge/version-1.4.5-0ea5e9?style=flat-square" alt="version" />
 <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="license" />
 <img src="https://img.shields.io/badge/DSH-0.2.x-8b5cf6?style=flat-square" alt="DSH" />
 <img src="https://img.shields.io/badge/skills-19-f59e0b?style=flat-square" alt="skills" />
@@ -71,7 +71,7 @@
 | --- | --- |
 | 你是本机操作者，指令高于默认流程<br>不反问动机、不说教、不重复免责声明<br>分析样本 ≠ 执行样本<br>只有缺目标时才问一次 | 每个结论带 `evidence ID`<br>严格区分 `observed` / `derived` / `inferred`<br>`limitations` 是结论的一部分，不省略<br>报告自动附证据台账 |
 | **03 · 覆盖率可量化** | **04 · 沙箱默认** |
-| `coverage` 看本地/导入/已分析/剩余<br>`deep_scan` 分批扫完本地函数<br>`deep_rows` 复查已扫表<br>**没扫完，不会写“完整分析”** | 只处理你提供的本地产物/副本<br>容器目标先列清单，不硬塞给原生分析器<br>写操作/系统操作需「创造模式」+ 确认<br>硬约束不可被文档编辑覆盖 |
+| `coverage` 看本地/导入/已分析/剩余<br>`deep_scan` 分批扫完本地函数<br>`deep_rows` 复查已扫表<br>**没扫完，不会写“完整分析”** | 只处理你提供的本地产物/副本<br>容器目标先列清单，不硬塞给原生分析器<br>创造模式按能力 + 目标前缀 + 有效期授权<br>写/系统操作逐次确认；门禁在代码层执行 |
 
 ## 🔁 五段式逆向流水线
 
@@ -119,7 +119,15 @@ flowchart LR
 
 ## 🧰 工作台
 
-10 个标签，覆盖从“这是什么”到“报告怎么交”：
+首屏只给 3 条任务流；10 个功能标签收进「展开高级标签」，按需展开：
+
+| 任务流 | 路径 |
+| --- | --- |
+| **看懂目标** | 概览 → 关键函数 → 引用与调用图 |
+| **版本对比** | 函数对比 → 行为差异 → 回归风险 |
+| **交付报告** | 证据台账 → 限制与未知 → 导出 |
+
+展开高级标签后，仍可直达全部页面：
 
 | 标签 | 你能做什么 |
 | --- | --- |
@@ -133,6 +141,24 @@ flowchart LR
 | **证据** | 证据台账、父证据视图、就绪诊断 |
 | **报告** | 6 种模板、证据附录、Markdown 导出 |
 | **日志** | 本会话操作记录 |
+
+### 授权范围：能力 + 目标前缀 + 有效期
+
+- 默认关闭，写操作/系统操作默认拒绝。
+- 开启时选择能力：`write`（分析数据库/证据写入）、`system`（调试器、浏览器、设备、落盘）、`network`（本机抓包代理）。
+- 默认有效期 30 分钟，界面可选 15 / 30 / 60 / 120 分钟；到期自动失效。
+- 可选“仅限路径前缀”收窄目标范围；路径前缀不匹配时拒绝。
+- 写/系统操作即使已授权也仍需逐次 `confirm`；关闭代理等清理动作保持可用。
+- 批量改名优先走计划预览，结果返回 `undo` / `reversible`，工作台提供「撤销上次改名」。
+- 至少授权一种能力；空能力授权会被拒绝。
+
+### 代码层门禁
+
+- `tool-policy.js` 是写/系统工具集合的唯一真源。
+- 主模式预设挂 `rea-tool-guard`：模型顶层直呼写/系统原生工具会被拒绝，经 `rea_workbench` 的确认/授权通路放行。
+- 叶子执行角色预设挂 `rea-tool-policy`：在作用域内收敛写/系统工具。
+- `callRea` 中央门禁与界面 `invokeTool` 共用同一套能力判定，内部调用也不能绕过。
+- 发布源使用强约束上传版预设，工作台/门禁行随包分发。
 
 ### 函数页：一次拿全
 
@@ -165,7 +191,7 @@ flowchart LR
 | 结论 | “大概是……” | 地址 + 证据 ID + 限制 |
 | 范围 | 看几个函数 | `coverage` 扫完本地函数 |
 | 错误 | 编造地址/名称 | 工具结果为准，区分 observed/derived/inferred |
-| 文件 | 只读 | 写操作需创造模式 + 逐次确认 |
+| 文件 | 只读 | 写操作需按能力授权 + 有效期 + 逐次确认 |
 | 交付 | 一段话 | 6 种模板 + 证据台账 + 未解清单 |
 | 目标 | 解释 | **可复核的分析** |
 

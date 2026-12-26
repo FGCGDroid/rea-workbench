@@ -189,6 +189,51 @@ check('status 汇报创造模式状态', async () => {
   const { json } = await post({ op: 'status' })
   assert.equal(json.ok, true, json.error)
   assert.equal(json.creative.enabled, true)
+  assert.deepEqual(json.creative.capabilities, ['write'])
+  assert.ok(Number.isFinite(Date.parse(json.creative.expiresAt)), '应带自动到期时间')
+})
+
+check('能力最小权限：write 授权不包含 system', async () => {
+  await post({ op: 'creative', enabled: true, capabilities: ['write'] })
+  const denied = await post({ op: 'invoke', tool: 'capture_adb_screen', args: {}, confirm: true })
+  assert.equal(denied.json.ok, false)
+  assert.equal(denied.json.code, 'CREATIVE_REQUIRED')
+  await post({ op: 'creative', enabled: true, capabilities: ['system'] })
+  const allowed = await post({ op: 'invoke', tool: 'capture_adb_screen', args: {}, confirm: true })
+  assert.equal(allowed.json.ok, true, allowed.json.error)
+})
+
+check('授权目标前缀不匹配时拒绝 system 操作', async () => {
+  const overview = await post({ op: 'overview' })
+  assert.equal(overview.json.ok, true, overview.json.error)
+  assert.equal(overview.json.target.path, 'test.exe')
+  await post({ op: 'creative', enabled: true, capabilities: ['system'], targetPrefix: 'test' })
+  const matched = await post({ op: 'invoke', tool: 'capture_adb_screen', args: {}, confirm: true })
+  assert.equal(matched.json.ok, true, matched.json.error)
+  await post({ op: 'creative', enabled: true, capabilities: ['system'], targetPrefix: 'C:\\other\\' })
+  const denied = await post({ op: 'invoke', tool: 'capture_adb_screen', args: {}, confirm: true })
+  assert.equal(denied.json.code, 'CREATIVE_REQUIRED')
+})
+
+check('授权到期后自动失效', async () => {
+  await post({ op: 'creative', enabled: true, capabilities: ['system'], ttlMinutes: 1 })
+  const realNow = Date.now
+  try {
+    Date.now = () => realNow() + 2 * 60 * 1000
+    const expired = await post({ op: 'invoke', tool: 'capture_adb_screen', args: {}, confirm: true })
+    assert.equal(expired.json.code, 'CREATIVE_REQUIRED')
+    const status = await post({ op: 'status' })
+    assert.equal(status.json.creative.enabled, false)
+  } finally {
+    Date.now = realNow
+  }
+})
+
+check('至少授权一种能力', async () => {
+  const result = await post({ op: 'creative', enabled: true, capabilities: [] })
+  assert.equal(result.json.ok, false)
+  assert.equal(result.json.code, 'CAPABILITY_REQUIRED')
+  await post({ op: 'creative', enabled: false })
 })
 
 check('modes 列出 Agent 模式', async () => {
@@ -288,6 +333,16 @@ check('抓包代理状态返回可用性', async () => {
   assert.equal(json.running, false)
 })
 
+check('抓包代理需要 system + network，且不套用目标路径前缀', async () => {
+  await post({ op: 'creative', enabled: true, capabilities: ['system'], targetPrefix: 'test' })
+  const missingNetwork = await post({ op: 'proxy_start', confirm: true })
+  assert.equal(missingNetwork.json.code, 'CREATIVE_REQUIRED')
+  await post({ op: 'creative', enabled: true, capabilities: ['system', 'network'], targetPrefix: 'C:\\unrelated\\' })
+  const needConfirm = await post({ op: 'proxy_start' })
+  assert.equal(needConfirm.json.code, 'CONFIRM_REQUIRED')
+  await post({ op: 'creative', enabled: false })
+})
+
 check('报告包含段长度与 rwx 权限', async () => {
   const report = await post({ op: 'report', includeFunctions: false, includeStrings: false })
   assert.equal(report.json.ok, true, report.json.error)
@@ -297,6 +352,9 @@ check('报告包含段长度与 rwx 权限', async () => {
 check('未解问题读取与登记', async () => {
   const list = await post({ op: 'unknowns', limit: 10 })
   assert.equal(list.json.ok, true, list.json.error)
+  const denied = await post({ op: 'unknown_record', question: 'what is X?', severity: 'high', domain: 'test' })
+  assert.equal(denied.json.code, 'CREATIVE_REQUIRED')
+  await post({ op: 'creative', enabled: true, capabilities: ['write'] })
   const record = await post({ op: 'unknown_record', question: 'what is X?', severity: 'high', domain: 'test' })
   assert.equal(record.json.ok, true, record.json.error)
 })

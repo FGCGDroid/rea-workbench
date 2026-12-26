@@ -57,6 +57,7 @@ test('只收敛"当前真实注册"的门禁工具', () => {
   const registered = [
     { name: 'set_comment' },
     { name: 'install_adb_package' },
+    { name: 'set_custom_flag' },
     { name: 'read_bytes' },
     { name: 'rea_workbench' },
   ]
@@ -65,7 +66,7 @@ test('只收敛"当前真实注册"的门禁工具', () => {
 
   assert.equal(host.restricted.length, 1)
   const { deny } = host.restricted[0]
-  assert.deepEqual([...deny].sort(), ['install_adb_package', 'set_comment'])
+  assert.deepEqual([...deny].sort(), ['install_adb_package', 'set_comment', 'set_custom_flag'])
   assert.equal(deny.includes('read_bytes'), false, '只读工具不该被收敛')
   assert.equal(deny.includes('rea_workbench'), false, '多路复用器本身必须保留')
 })

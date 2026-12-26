@@ -94,7 +94,18 @@ function respond(body) {
     }
   }
   if (op === 'creative') {
-    return { ok: true, op, creative: { enabled: body.enabled === true, since: body.enabled ? '2026-01-01T00:00:00.000Z' : null } }
+    return {
+      ok: true, op,
+      creative: body.enabled === true
+        ? {
+          enabled: true,
+          since: '2026-01-01T00:00:00.000Z',
+          capabilities: Array.isArray(body.capabilities) ? body.capabilities : ['write'],
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          targetPrefix: typeof body.targetPrefix === 'string' && body.targetPrefix !== '' ? body.targetPrefix : null,
+        }
+        : { enabled: false, since: null, capabilities: [], expiresAt: null, targetPrefix: null },
+    }
   }
   if (op === 'activity') return { ok: true, op, entries: [] }
   if (op === 'authorization') return { ok: true, op, authorization: null, active: false }
@@ -145,6 +156,13 @@ function respond(body) {
   }
   if (op === 'coverage') {
     return { ok: true, op, total: 10, local: 8, external: 2, analyzed: 3, remaining: 5, next: [] }
+  }
+  if (op === 'proxy_status') {
+    return {
+      ok: true, op, available: false, running: false, port: null,
+      caPath: 'C:/tmp/mitmproxy-ca-cert.pem', flowPath: null,
+      hint: '未安装 mitmproxy',
+    }
   }
   if (op === 'deep_scan') {
     return { ok: true, op, rows: [], analyzed: 4, total: 8, remaining: 4, done: false }
@@ -387,12 +405,38 @@ function check(label, fn) {
   checks.push({ label, fn })
 }
 
-check('面板首屏包含创造模式开关与七个以上标签', () => {
+check('面板首屏是三条任务流，可展开全部高级标签', () => {
   const text = collectText(tree)
-  for (const word of ['overview', 'palette', 'functions', 'strings', 'data', 'graph', 'report', 'log']) {
-    assert.ok(text.includes(word), `缺少标签 ${word}`)
+  for (const word of ['flowSee', 'flowCompare', 'flowReport']) {
+    assert.ok(text.includes(word), `缺少任务流 ${word}`)
   }
   assert.ok(text.includes('creative'), '缺少创造模式开关')
+  assert.ok(!text.includes('evidenceTab'), '首屏应隐藏高级标签')
+  const toggle = findButtonContaining(tree, 'showAllTabs')
+  assert.ok(toggle, '找不到“全部标签”按钮')
+  toggle.props.onClick()
+  tree = root()
+  runEffects()
+  const opened = collectText(tree)
+  for (const word of ['overview', 'palette', 'functions', 'strings', 'data', 'graph', 'report', 'log']) {
+    assert.ok(opened.includes(word), `展开后缺少标签 ${word}`)
+  }
+})
+
+check('任务流按钮切换页面并收起高级标签', () => {
+  const compare = findButtonContaining(tree, 'flowCompare')
+  assert.ok(compare, '找不到“版本对比”任务流')
+  compare.props.onClick()
+  tree = root()
+  runEffects()
+  assert.ok(findButtonContaining(tree, 'flowCompare').props.className.includes('active'), '版本对比应处于选中态')
+  assert.equal(findButton(tree, 'analysisTab'), null, '选择任务流后应收起高级标签')
+  const toggle = findButtonContaining(tree, 'showAllTabs')
+  assert.ok(toggle, '收起后仍应能重新展开全部标签')
+  toggle.props.onClick()
+  tree = root()
+  runEffects()
+  assert.ok(findButton(tree, 'analysisTab'), '重新展开后应看到高级标签')
 })
 
 check('授权范围按钮打开声明弹窗', async () => {
@@ -499,6 +543,20 @@ check('数据标签渲染内存段', async () => {
   assert.ok(text.includes('r-x'), '权限对象应渲染为 r-x，而不是对象')
 })
 
+check('抓包标签显示代理状态', async () => {
+  const tabButton = findButton(tree, 'proxyTab')
+  assert.ok(tabButton, '找不到抓包标签')
+  tabButton.props.onClick()
+  tree = root()
+  runEffects()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  tree = root()
+  runEffects()
+  const text = collectText(tree)
+  assert.ok(text.includes('proxyTitle'), '抓包页应显示标题')
+  assert.ok(text.includes('proxyNotInstalled'), '未安装时应显示提示')
+})
+
 check('切到物品栏可以列出工具目录', async () => {
   const tab = findButton(tree, 'palette')
   assert.ok(tab, '找不到物品栏标签按钮')
@@ -561,6 +619,9 @@ check('选中写工具时被创造模式挡住，确认后开关生效', async (
   runEffects()
   text = collectText(tree)
   assert.ok(text.includes('creativeTitle'), '应弹出创造模式确认框')
+  for (const key of ['creativeCaps', 'creativeCapWrite', 'creativeCapSystem', 'creativeCapNetwork', 'creativeTtl', 'creativeTarget', 'creativeGrantHint']) {
+    assert.ok(text.includes(key), `授权弹窗缺少「${key}」`)
+  }
 
   const confirm = findButton(tree, 'creativeEnable')
   assert.ok(confirm, '找不到确认按钮')
@@ -619,6 +680,22 @@ check('写工具执行前弹出确认，确认后才调用', async () => {
   assert.equal(invoked[1].tool, 'set_comment')
   assert.equal(invoked[1].args.address, '0x140001000')
   assert.equal(invoked[1].confirm, true)
+})
+
+check('只授权 write 时 system 工具仍被挡住', async () => {
+  const row = findButtonContaining(tree, 'capture_adb_screen')
+  assert.ok(row, '找不到 capture_adb_screen 行')
+  row.props.onClick()
+  tree = root()
+  runEffects()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  tree = root()
+  runEffects()
+  const text = collectText(tree)
+  assert.ok(text.includes('creativeRequired'), 'system 工具在只有 write 授权时应提示需要创造模式')
+  const run = findButtonContaining(tree, 'runTool')
+  assert.ok(run, '找不到运行按钮')
+  assert.equal(run.props.disabled, true, 'system 工具在只有 write 授权时不应可运行')
 })
 
 let failed = 0

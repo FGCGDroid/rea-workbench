@@ -677,7 +677,7 @@ function createState() {
     seq: 0,
     mutation: Promise.resolve(),
     /** 创造模式：由界面显式开启，模型工具无法开启。 */
-    creative: { enabled: false, since: null },
+    creative: { enabled: false, since: null, capabilities: [], expiresAt: null, targetPrefix: null },
     /** 授权范围声明：undefined 表示还没从磁盘读取，null 表示未声明。 */
     authorization: undefined,
     deep: null,
@@ -736,6 +736,16 @@ function extractCoverage(data) {
 }
 
 async function callRea(ctx, state, rawName, args, options = {}) {
+  // 中央能力门禁：不信任调用路径。即使是内部读流程顺手调用写/系统工具，
+  // 也必须经过与 invokeTool 相同的能力判定（含到期与目标前缀检查）。
+  const risk = riskOf(rawName)
+  const requiredCapability = risk === 'write' ? 'write' : risk === 'system' ? 'system' : null
+  if (requiredCapability !== null && !hasCapability(state, requiredCapability)) {
+    throw new WorkbenchError(
+      CREATIVE_REQUIRED,
+      `「${rawName}」需要「${requiredCapability}」能力；请在创造模式中授权，授权到期或目标前缀不匹配时会被拒绝。`,
+    )
+  }
   const found = resolveReaTool(ctx, rawName)
   if (found === null) {
     throw new Error(`REA 工具不可用：mcp__rea__${rawName}（请确认 REA MCP 已连接）`)
@@ -1001,7 +1011,7 @@ async function catalogView(ctx, state, request) {
     total: catalog.tools.length,
     generatedAt: catalog.generatedAt,
     source: catalog.source,
-    creative: state.creative,
+    creative: currentCreative(state),
   }
 }
 
@@ -1040,10 +1050,11 @@ async function invokeTool(ctx, state, request, caller) {
   if (entry === undefined) throw new WorkbenchError(UNKNOWN_TOOL, `REA 没有提供工具：${name}`)
   const risk = entry.risk
   if (risk !== 'read') {
-    if (!state.creative.enabled) {
+    const capability = risk === 'write' ? 'write' : 'system'
+    if (!hasCapability(state, capability)) {
       throw new WorkbenchError(
         CREATIVE_REQUIRED,
-        `「${name}」属于${risk === 'write' ? '写操作' : '系统操作'}。请先在工作台标题栏开启“创造模式”。`,
+        `「${name}」需要「${capability}」能力。请先在创造模式中授权该能力（授权有期限，并可通过目标前缀收窄）。`,
       )
     }
     if (request.confirm !== true) {
@@ -1081,12 +1092,75 @@ async function invokeTool(ctx, state, request, caller) {
   }
 }
 
-function setCreative(state, enabled) {
-  const next = enabled === true
-  if (state.creative.enabled !== next) {
-    state.creative = { enabled: next, since: next ? new Date().toISOString() : null }
-    record(state, { op: 'creative', tool: 'rea-workbench', ms: 0, ok: true, creative: next })
+const CAPABILITY_IDS = ['write', 'system', 'network']
+
+function normalizeCreative(value) {
+  if (value === null || typeof value !== 'object' || value.enabled !== true) {
+    return { enabled: false, since: null, capabilities: [], expiresAt: null, targetPrefix: null }
   }
+  const capabilities = Array.isArray(value.capabilities)
+    ? CAPABILITY_IDS.filter((id) => value.capabilities.includes(id))
+    : ['write']
+  const expiresAt = asString(value.expiresAt) || null
+  if (expiresAt !== null && !(Date.parse(expiresAt) > Date.now())) {
+    return { enabled: false, since: null, capabilities: [], expiresAt: null, targetPrefix: null }
+  }
+  return {
+    enabled: true,
+    since: asString(value.since) || new Date().toISOString(),
+    capabilities,
+    expiresAt: expiresAt || new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    targetPrefix: asString(value.targetPrefix) || null,
+  }
+}
+
+function currentCreative(state) {
+  state.creative = normalizeCreative(state.creative)
+  return state.creative
+}
+
+function hasCapability(state, capability, options = {}) {
+  const creative = currentCreative(state)
+  if (!creative.enabled || !creative.capabilities.includes(capability)) return false
+  // 目标前缀约束的是“针对目标文件/分析对象的操作”。本机抓包代理不作用于
+  // 目标文件，因此由 network/system 能力和单独确认约束，不套用文件前缀。
+  if (options.scopeTarget !== false && creative.targetPrefix !== null) {
+    const target = asString(state.target?.path)
+    if (target === '' || !target.startsWith(creative.targetPrefix)) return false
+  }
+  return true
+}
+
+function setCreative(state, enabled, options = {}) {
+  const next = enabled === true
+  if (next) {
+    const capabilities = Array.isArray(options.capabilities)
+      ? CAPABILITY_IDS.filter((id) => options.capabilities.includes(id))
+      : ['write']
+    if (capabilities.length === 0) {
+      throw new WorkbenchError('CAPABILITY_REQUIRED', '至少授权一种能力，或保持创造模式关闭。')
+    }
+    const ttlMinutes = asInt(options.ttlMinutes, 30, 1, 480)
+    const targetPrefix = asString(options.targetPrefix).trim()
+    state.creative = {
+      enabled: true,
+      since: new Date().toISOString(),
+      capabilities,
+      expiresAt: new Date(Date.now() + ttlMinutes * 60 * 1000).toISOString(),
+      targetPrefix: targetPrefix === '' ? null : targetPrefix,
+    }
+  } else {
+    state.creative = { enabled: false, since: null, capabilities: [], expiresAt: null, targetPrefix: null }
+  }
+  record(state, {
+    op: 'creative',
+    tool: 'rea-workbench',
+    ms: 0,
+    ok: true,
+    creative: state.creative.enabled,
+    capabilities: state.creative.capabilities,
+    expiresAt: state.creative.expiresAt,
+  })
   return { ...state.creative }
 }
 
@@ -1731,8 +1805,8 @@ function proxyStatus(state) {
 }
 
 async function proxyStart(ctx, state, request) {
-  if (!state.creative.enabled) {
-    throw new WorkbenchError('CREATIVE_REQUIRED', '启动本地抓包代理属于系统操作。请先在工作台开启“创造模式”。')
+  if (!hasCapability(state, 'system', { scopeTarget: false }) || !hasCapability(state, 'network', { scopeTarget: false })) {
+    throw new WorkbenchError('CREATIVE_REQUIRED', '启动本地抓包代理需要同时授权「system」和「network」能力（不套用目标路径前缀）。')
   }
   if (request.confirm !== true) {
     throw new WorkbenchError('CONFIRM_REQUIRED', '启动本地抓包代理会在 127.0.0.1 上监听端口，执行前需要确认。')
@@ -1987,8 +2061,8 @@ async function annotatePlan(ctx, state, request) {
 }
 
 async function annotateApply(ctx, state, request) {
-  if (state.creative.enabled !== true) {
-    throw new WorkbenchError('CREATIVE_REQUIRED', '批量改名是写操作：请先在 REA 工作台开启创造模式。')
+  if (!hasCapability(state, 'write')) {
+    throw new WorkbenchError('CREATIVE_REQUIRED', '批量改名是写操作：请先在创造模式中授权「write」能力。')
   }
   if (request.confirm !== true) {
     throw new WorkbenchError('CONFIRM_REQUIRED', '批量改名需要 confirm:true 明确确认。')
@@ -2005,7 +2079,20 @@ async function annotateApply(ctx, state, request) {
     names[address] = name
   }
   const result = await callRea(ctx, state, 'set_addresses_names', { names }, { timeoutMs: 120_000 })
-  return { op: 'annotate_apply', applied: Object.keys(names).length, data: result.data, evidenceId: result.evidenceId }
+  const known = Array.isArray(state.procedures?.items) ? state.procedures.items : []
+  const undo = items.map((item) => {
+    const address = asString(item?.address).trim()
+    const previous = known.find((entry) => entry.address === address)
+    return { address, name: previous?.name ?? item?.current ?? null }
+  })
+  return {
+    op: 'annotate_apply',
+    applied: Object.keys(names).length,
+    data: result.data,
+    evidenceId: result.evidenceId,
+    undo,
+    reversible: undo.every((entry) => typeof entry.name === 'string' && entry.name !== ''),
+  }
 }
 
 function segmentLength(segment) {
@@ -2264,7 +2351,7 @@ async function handle(ctx, state, request, caller = 'ui') {
       op: 'status',
       status: state.session,
       target: state.target,
-      creative: { ...state.creative },
+      creative: currentCreative(state),
       capabilities: Array.isArray(session.data?.capabilities) ? session.data.capabilities.map((item) => ({ id: item.provider?.id, name: item.provider?.name, version: item.provider?.version ?? null })) : [],
     }
   }
@@ -2476,7 +2563,14 @@ async function handle(ctx, state, request, caller = 'ui') {
   if (op === 'creative') {
     // 授权类动作只允许界面发起：模型工具不能替用户打开创造模式。
     if (caller !== 'ui') throw new WorkbenchError('USER_ONLY', '创造模式只能由用户在界面中开启或关闭。')
-    return { op: 'creative', creative: setCreative(state, request.enabled === true) }
+    return {
+      op: 'creative',
+      creative: setCreative(state, request.enabled === true, {
+        capabilities: request.capabilities,
+        ttlMinutes: request.ttlMinutes,
+        targetPrefix: request.targetPrefix,
+      }),
+    }
   }
   if (op === 'authorization') {
     return { op: 'authorization', ...(await authorizationView(state)) }
@@ -2603,14 +2697,14 @@ function toolDefinition(ctx, state) {
   return {
     name: 'rea_workbench',
     description:
-      'REA 逆向分析工作台：用一个动作入口完成打开目标、概览、函数检索、反编译、字符串、交叉引用、调用图、字节读取、报告生成和关闭目标；catalog 列出全部 REA 工具，invoke 可调用其中任意一个，mode 返回创造模式状态。path 可以是绝对路径、相对路径或 PATH 中的文件名；相对路径会依次在当前目标目录、工作区、当前目录、HOME 和 PATH 中查找。只读工具随时可用；写操作（改名/注释/书签/证据导入）与系统操作（调试器/浏览器/设备/落盘）只有在用户于界面开启“创造模式”后才可用，且 invoke 必须显式 confirm:true——创造模式本身只能由用户在界面开启，模型不能开启。需要更细的 REA 能力时优先用 catalog + invoke，而不是逐个猜测 mcp__rea__* 工具名。',
+      'REA 逆向分析工作台：用一个动作入口完成打开目标、概览、函数检索、反编译、字符串、交叉引用、调用图、字节读取、报告生成和关闭目标；catalog 列出全部 REA 工具，invoke 可调用其中任意一个，mode 返回创造模式状态。path 可以是绝对路径、相对路径或 PATH 中的文件名；相对路径会依次在当前目标目录、工作区、当前目录、HOME 和 PATH 中查找。只读工具随时可用；写操作（改名/注释/书签/证据导入）需要用户在界面授权 write，系统操作（调试器/浏览器/设备/落盘）需要 system，抓包代理需要 system + network；授权带有效期和可选目标路径前缀，并会自动过期。invoke 写/系统操作还必须显式 confirm:true——授权只能由用户在界面开启，模型不能开启。需要更细的 REA 能力时优先用 catalog + invoke，而不是逐个猜测 mcp__rea__* 工具名。',
     parameters: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
           enum: ['status', 'open', 'overview', 'procedures', 'strings', 'function', 'cfg', 'xrefs', 'call_graph', 'segments', 'names', 'bytes', 'search_bytes', 'report', 'close', 'mode', 'modes', 'ledger', 'readiness', 'evidence_view', 'recipe', 'diff_functions', 'unknowns', 'unknown_record', 'analyze_batch', 'coverage', 'deep_scan', 'deep_rows', 'proxy_start', 'proxy_status', 'proxy_stop', 'proxy_capture', 'annotate_plan', 'annotate_apply', 'authorization', 'catalog', 'invoke'],
-          description: '要执行的分析动作。catalog 列出 REA 工具目录；invoke 调用目录中的某个工具；mode 读取创造模式状态；modes 列出 Harness 已注册的 Agent 模式（含挂载失败诊断）；ledger 读取本次会话的证据台账（证据 ID、限制、未解项）；readiness 读取 REA 会话/提供器/工具可用性；evidence_view 用证据 ID 查看父证据视图（默认 summary）；recipe 跑内置分析配方；diff_functions 对比两个函数；cfg 取单个函数的基本块与后继边（用于 CFG 视图）；unknowns/unknown_record 未解问题；analyze_batch 批量函数分析；coverage 读取深度覆盖进度；deep_scan 扫描下一批函数并记录证据；deep_rows 读取已扫描函数表；proxy_start/proxy_status/proxy_stop/proxy_capture 管理本机 mitmproxy 抓包代理（需要创造模式 + 确认，仅监听 127.0.0.1）；annotate_plan/annotate_apply 批量改名计划与应用（写操作需要创造模式）；authorization 读取用户在工作台填写的授权范围声明（补丁流程用）。',
+          description: '要执行的分析动作。catalog 列出 REA 工具目录；invoke 调用目录中的某个工具；mode 读取创造模式状态（能力/到期/目标前缀）；modes 列出 Harness 已注册的 Agent 模式（含挂载失败诊断）；ledger 读取本次会话的证据台账（证据 ID、限制、未解项）；readiness 读取 REA 会话/提供器/工具可用性；evidence_view 用证据 ID 查看父证据视图（默认 summary）；recipe 跑内置分析配方；diff_functions 对比两个函数；cfg 取单个函数的基本块与后继边（用于 CFG 视图）；unknowns/unknown_record 未解问题；analyze_batch 批量函数分析；coverage 读取深度覆盖进度；deep_scan 扫描下一批函数并记录证据；deep_rows 读取已扫描函数表；proxy_start/proxy_status/proxy_stop/proxy_capture 管理本机 mitmproxy 抓包代理（需要 system + network 授权和确认，仅监听 127.0.0.1）；annotate_plan/annotate_apply 批量改名计划与应用（写操作需要 write 授权）；authorization 读取用户在工作台填写的授权范围声明（补丁流程用）。',
         },
         path: { type: 'string', description: 'open 动作的目标文件路径；支持绝对路径、相对路径或 PATH 中的文件名。' },
         format: { type: 'string', description: 'open 动作的格式；默认 auto。raw-binary 需要同时提供 architecture 和 entry_point。' },
@@ -2631,7 +2725,7 @@ function toolDefinition(ctx, state) {
         include_strings: { type: 'boolean', description: 'report 是否包含字符串清单。' },
         tool: { type: 'string', description: 'invoke 动作的 REA 工具名，取自 catalog 的 tools[].name，例如 analyze_function；ledger 动作可按工具名过滤。' },
         arguments: { type: 'object', additionalProperties: true, description: 'invoke 动作传给该工具的参数对象，字段含义见 catalog 中该工具的说明。' },
-        confirm: { type: 'boolean', description: 'invoke 写操作/系统操作时必须为 true，表示已确认副作用。' },
+        confirm: { type: 'boolean', description: 'invoke 写操作/系统操作时必须为 true，表示已确认副作用；仍需对应的 write/system 能力授权未过期且目标前缀匹配。' },
         refresh: { type: 'boolean', description: 'catalog 动作是否强制刷新工具目录。' },
         evidenceId: { type: 'string', description: 'evidence_view 动作的父证据 ID（ev_…）。' },
         view: { type: 'object', additionalProperties: true, description: 'evidence_view 动作的视图，默认 { kind: "summary" }；例如 { kind: "page", collection: "modules", offset: 0, limit: 50 }。' },
@@ -2677,7 +2771,7 @@ function toolDefinition(ctx, state) {
         else if (action === 'search_bytes') result = await handle(ctx, state, { op: 'search_bytes', pattern: args.pattern, mask: args.mask, limit: args.limit })
         else if (action === 'report') result = await handle(ctx, state, { op: 'report', notes: args.notes, includeFunctions: args.include_functions, includeStrings: args.include_strings, template: args.template })
         else if (action === 'close') result = await handle(ctx, state, { op: 'close' })
-        else if (action === 'mode') result = { op: 'mode', creative: { ...state.creative } }
+        else if (action === 'mode') result = { op: 'mode', creative: currentCreative(state) }
         else if (action === 'modes') result = await handle(ctx, state, { op: 'modes' }, 'agent')
         else if (action === 'ledger') result = await handle(ctx, state, { op: 'ledger', tool: args.tool, evidenceOnly: args.evidenceOnly === true, offset: args.offset, limit: args.limit }, 'agent')
         else if (action === 'readiness') result = await handle(ctx, state, { op: 'readiness', full: args.full === true }, 'agent')

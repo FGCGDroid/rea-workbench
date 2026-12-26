@@ -203,6 +203,42 @@ check('package.json 暴露 package.json 并分发 skills', () => {
   assert.ok(pkg.dsh?.bundle?.patch, '缺 dsh.bundle.patch')
 })
 
+check('强约束上传版预设包含代码层 guard/policy 门禁', () => {
+  const uploadPath = join(root, 'cordis.patch.yml.(上传版本）')
+  const uploadText = fs.readFileSync(uploadPath, 'utf8').replace(/!!js\s+/g, '')
+  const uploadPatch = YAML.parse(uploadText)
+  const uploadRows = (Array.isArray(uploadPatch) ? uploadPatch : [])
+    .filter((item) => item && Array.isArray(item.insert))
+    .flatMap((item) => item.insert)
+  const flattenRows = (list) => {
+    const out = []
+    for (const row of Array.isArray(list) ? list : []) {
+      out.push(row)
+      if (row?.group === true && Array.isArray(row.config)) out.push(...flattenRows(row.config))
+    }
+    return out
+  }
+  const presets = uploadRows.filter((row) => row?.name === '@deepseek-ai/dsh-agent-preset')
+  const main = presets.find((row) => row.config?.id === 'rea-reverse')
+  const worker = presets.find((row) => row.config?.id === 'rea-reverse-worker')
+  assert.ok(main, '上传版缺少 rea-reverse 预设')
+  assert.ok(worker, '上传版缺少 rea-reverse-worker 预设')
+  const mainRows = flattenRows(main.config.plugins)
+  const workerRows = flattenRows(worker.config.plugins)
+  assert.ok(
+    mainRows.some((row) => row?.id === 'rea-tool-guard' && row.name === 'dsh-rea-workbench/guard'),
+    '上传版主预设缺少 rea-tool-guard（dsh-rea-workbench/guard）',
+  )
+  assert.ok(
+    workerRows.some((row) => row?.id === 'rea-tool-policy' && row.name === 'dsh-rea-workbench/policy'),
+    '上传版工作角色缺少 rea-tool-policy（dsh-rea-workbench/policy）',
+  )
+  assert.ok(
+    !mainRows.some((row) => row.name === 'dsh-rea-workbench/policy'),
+    '主预设不能用 restrict，否则会掐断 rea_workbench 的写通路',
+  )
+})
+
 let failed = 0
 for (const { label, fn } of checks) {
   try {

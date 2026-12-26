@@ -244,6 +244,10 @@
               fetch: true
               searchTimeoutMs: 60000
 
+          # 代码层门禁：模型直呼写/系统工具时由 guard 拒绝；rea_workbench 内部调用不受影响。
+          - id: rea-tool-guard
+            name: 'dsh-rea-workbench/guard'
+
     # >>> 逆向分析执行角色 declaration >>>
     - id: preset-rea-reverse-worker
       name: '@deepseek-ai/dsh-agent-preset'
@@ -345,4 +349,8 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
+
+          # 代码层收敛：叶子执行角色看不到写/系统类原生工具。
+          - id: rea-tool-policy
+            name: 'dsh-rea-workbench/policy'
 

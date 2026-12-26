@@ -189,6 +189,16 @@ window.__ModuleLoader__.load({
       file: '文件',
       dir: '目录',
       bytes: '字节',
+      // 任务流
+      flowTitle: '任务流',
+      flowSee: '看懂目标',
+      flowSeeHint: '概览 → 关键函数 → 引用与调用图',
+      flowCompare: '版本对比',
+      flowCompareHint: '函数对比 → 行为差异 → 回归风险',
+      flowReport: '交付报告',
+      flowReportHint: '证据台账 → 限制与未知 → 导出',
+      showAllTabs: '展开高级标签',
+      hideTabs: '收起高级标签',
       // 创造模式
       creative: '创造模式',
       creativeOn: '创造模式',
@@ -199,6 +209,15 @@ window.__ModuleLoader__.load({
       creativeRisk2: '系统操作：启动调试器/浏览器/进程、安装或卸载设备应用、向磁盘写出文件',
       creativeRisk3: '这些操作可能改变分析数据库、目标设备或本机文件，且无法自动撤销',
       creativeFooter: '只读工具随时可用。开启后，每个写操作或系统操作仍会单独弹出确认。建议只在副本或实验环境中使用。',
+      creativeCaps: '授权能力',
+      creativeCapWrite: 'write · 写操作',
+      creativeCapSystem: 'system · 系统操作',
+      creativeCapNetwork: 'network · 网络（抓包代理）',
+      creativeTtl: '有效期',
+      creativeTtlSuffix: '分钟',
+      creativeTarget: '仅限路径前缀',
+      creativeTargetHint: '留空 = 不限制；填写后目标路径必须以此开头',
+      creativeGrantHint: '授权会自动过期；过期后写/系统操作会再次被拒绝。',
       creativeEnable: '开启创造模式',
       creativeDisable: '退出创造模式',
       creativeRequired: '该工具需要先开启创造模式。',
@@ -275,6 +294,9 @@ window.__ModuleLoader__.load({
       authRevoke: '撤销声明',
       authInvalid: '请填写产品名称；书面授权需填授权编号。',
       authHint: '未声明时，补丁流程会停在“分析/说明”层面。',
+      annotateUndo: '撤销上次改名',
+      undoResult: '撤销结果',
+      undoUnavailable: '没有可撤销的改名记录。',
       containerNote: '这是容器目标（APK/ZIP/…），原生函数/字符串视图不适用。APK 请到“物品栏”用 inspect_android_package / decode_android_resources / search_android_classes；要分析内部 .so，先解包再单独打开它。',
       containerList: '容器清单',
       containerEntries: '条目',
@@ -529,6 +551,16 @@ window.__ModuleLoader__.load({
       file: 'File',
       dir: 'Directory',
       bytes: 'bytes',
+      // Task flows
+      flowTitle: 'Task flows',
+      flowSee: 'Understand a target',
+      flowSeeHint: 'Overview → key functions → references and call graph',
+      flowCompare: 'Compare versions',
+      flowCompareHint: 'Function diff → behavior changes → regression risk',
+      flowReport: 'Deliver a report',
+      flowReportHint: 'Evidence ledger → limits and unknowns → export',
+      showAllTabs: 'Advanced tabs',
+      hideTabs: 'Hide advanced tabs',
       // Creative mode
       creative: 'Creative mode',
       creativeOn: 'Creative mode',
@@ -539,6 +571,15 @@ window.__ModuleLoader__.load({
       creativeRisk2: 'System operations: start debuggers/browsers/processes, install or remove device apps, write files to disk',
       creativeRisk3: 'They can change the analysis database, the target device or local files, and cannot be undone automatically',
       creativeFooter: 'Read-only tools stay available. While creative mode is on, every write or system action still asks for its own confirmation. Prefer a copy or a lab environment.',
+      creativeCaps: 'Granted capabilities',
+      creativeCapWrite: 'write · file/annotation changes',
+      creativeCapSystem: 'system · debugger/process/device actions',
+      creativeCapNetwork: 'network · capture proxy',
+      creativeTtl: 'Expires in',
+      creativeTtlSuffix: 'minutes',
+      creativeTarget: 'Limit to path prefix',
+      creativeTargetHint: 'Empty means no path limit; otherwise the target path must start with this prefix',
+      creativeGrantHint: 'The grant expires automatically; write/system actions are denied again after expiry.',
       creativeEnable: 'Enable creative mode',
       creativeDisable: 'Leave creative mode',
       creativeRequired: 'Enable creative mode before using this tool.',
@@ -615,6 +656,9 @@ window.__ModuleLoader__.load({
       authRevoke: 'Revoke declaration',
       authInvalid: 'Enter a product name; a written license needs its reference.',
       authHint: 'Without a declaration the patching flow stops at analysis.',
+      annotateUndo: 'Undo last rename',
+      undoResult: 'Undo result',
+      undoUnavailable: 'There is no rename record to undo.',
       containerNote: 'This is a container target (APK/ZIP/…); native function and string views do not apply. For APK use the toolbox tools inspect_android_package / decode_android_resources / search_android_classes; to analyze an embedded .so, extract it and open it separately.',
       containerList: 'Container inventory',
       containerEntries: 'Entries',
@@ -724,6 +768,16 @@ window.__ModuleLoader__.load({
 .rea-tab:hover{color:var(--dsw-alias-label-primary)}
 .rea-tab.active{color:var(--dsw-alias-label-primary);border-bottom-color:var(--dsw-alias-brand-primary);font-weight:600}
 .rea-tab .count{margin-left:5px;font-size:10px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);border-radius:999px;padding:1px 5px}
+.rea-flows{display:flex;flex-direction:column;gap:8px;padding:10px 18px;border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base)}
+.rea-flows-head{display:flex;align-items:center;gap:8px}
+.rea-flows-head .rea-grow{flex:1;min-width:0}
+.rea-flow-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rea-flow{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:9px 11px;text-align:left;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer;transition:border-color .12s,background .12s}
+.rea-flow:hover{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2)}
+.rea-flow.active{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2)}
+.rea-flow-title{font-size:12px;font-weight:650;line-height:1.3}
+.rea-flow-steps{font-size:11px;line-height:1.45;color:var(--dsw-alias-label-secondary)}
+@media (max-width:820px){.rea-flow-grid{grid-template-columns:1fr}}
 .rea-body{flex:1;min-height:0;overflow:auto;padding:14px 18px 22px}
 .rea-banner{display:flex;align-items:flex-start;gap:8px;margin:0 18px 0;padding:8px 10px;border:1px solid var(--dsw-alias-state-error-primary);border-radius:8px;color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-bg-layer-1);font-size:12px}
 .rea-banner .rea-grow{flex:1}
@@ -839,6 +893,9 @@ window.__ModuleLoader__.load({
 .rea-root.creative .rea-header{border-top:0;padding-top:16px}
 .rea-creative-banner{display:flex;align-items:center;gap:8px;padding:6px 18px;font-size:11px;color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-1);border-bottom:1px solid var(--dsw-alias-border-l1)}
 .rea-creative-banner .rea-grow{flex:1}
+.rea-creative-scope{display:flex;flex-direction:column;gap:6px;margin:10px 0;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
+.rea-check{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;color:var(--dsw-alias-label-primary)}
+.rea-check input{accent-color:var(--dsw-alias-brand-primary)}
 .rea-tool-list{display:flex;flex-direction:column;gap:2px}
 .rea-tool-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;width:100%;border:0;background:transparent;color:var(--dsw-alias-label-primary);text-align:left;padding:7px 8px;border-radius:7px;cursor:pointer;font:12px/1.35 inherit}
 .rea-tool-row:hover{background:var(--dsw-alias-bg-layer-2)}
@@ -1194,6 +1251,7 @@ window.__ModuleLoader__.load({
       const [count, setCount] = React.useState(10)
       const [prefix, setPrefix] = React.useState('sub_')
       const [plan, setPlan] = React.useState(null)
+      const [lastApply, setLastApply] = React.useState(null)
       const [unknowns, setUnknowns] = React.useState(null)
       const [question, setQuestion] = React.useState('')
       const [severity, setSeverity] = React.useState('medium')
@@ -1299,7 +1357,7 @@ window.__ModuleLoader__.load({
 
       const applyPlan = async () => {
         if (!plan || !Array.isArray(plan.items) || plan.items.length === 0) return
-        if (!creative?.enabled) {
+        if (!creativeAllows(creative, 'write')) {
           show(t('applyResult'), { error: t('creativeNeeded') })
           return
         }
@@ -1307,7 +1365,35 @@ window.__ModuleLoader__.load({
         if (!confirmed) return
         try {
           const data = await exec('annotate_apply', () => api('annotate_apply', { items: plan.items, confirm: true }))
+          setLastApply(data)
           show(t('applyResult'), data)
+        } catch {
+          /* run 已显示 */
+        }
+      }
+
+      const undoPlan = async () => {
+        if (!lastApply || lastApply.reversible !== true || !Array.isArray(lastApply.undo) || lastApply.undo.length === 0) {
+          show(t('undoResult'), { error: t('undoUnavailable') })
+          return
+        }
+        if (!creativeAllows(creative, 'write')) {
+          show(t('undoResult'), { error: t('creativeNeeded') })
+          return
+        }
+        const items = lastApply.undo
+          .filter((entry) => typeof entry?.name === 'string' && entry.name !== '')
+          .map((entry) => ({ address: entry.address, proposed: entry.name }))
+        if (items.length === 0) {
+          show(t('undoResult'), { error: t('undoUnavailable') })
+          return
+        }
+        const confirmed = await onConfirm({ tool: 'set_addresses_names', risk: 'write', args: { count: items.length } })
+        if (!confirmed) return
+        try {
+          const data = await exec('annotate_apply', () => api('annotate_apply', { items, confirm: true }))
+          setLastApply(data)
+          show(t('undoResult'), data)
         } catch {
           /* run 已显示 */
         }
@@ -1382,7 +1468,12 @@ window.__ModuleLoader__.load({
               h('span', { className: 'rea-label' }, t('annotatePrefix')),
               h('input', { className: 'rea-input', style: { width: '120px' }, value: prefix, onChange: (event) => setPrefix(event.target.value) }),
               h(Btn, { small: true, disabled: busy || !status?.open, onClick: () => { void makePlan() } }, t('annotateMake')),
-              h(Btn, { small: true, kind: 'primary', disabled: busy || planItems.length === 0 || !creative?.enabled, onClick: () => { void applyPlan() } }, t('annotateApply'))),
+              h(Btn, { small: true, kind: 'primary', disabled: busy || planItems.length === 0 || !creativeAllows(creative, 'write'), onClick: () => { void applyPlan() } }, t('annotateApply')),
+              h(Btn, {
+                small: true,
+                disabled: busy || lastApply?.reversible !== true || !creativeAllows(creative, 'write'),
+                onClick: () => { void undoPlan() },
+              }, t('annotateUndo'))),
             h('div', { className: 'rea-muted', style: { marginTop: '6px' } }, t('annotateHint')),
             planItems.length > 0
               ? h('div', { className: 'rea-muted', style: { marginTop: '4px' } }, `${planItems.length} × ${plan?.prefix ?? ''}…`)
@@ -1398,7 +1489,7 @@ window.__ModuleLoader__.load({
               h('select', { className: 'rea-select', value: severity, onChange: (event) => setSeverity(event.target.value) },
                 ['low', 'medium', 'high', 'critical'].map((value) => h('option', { key: value, value }, value))),
               h('input', { className: 'rea-input', style: { width: '100px' }, value: domain, placeholder: t('unknownDomain'), onChange: (event) => setDomain(event.target.value) }),
-              h(Btn, { small: true, disabled: busy || question.trim() === '' || !status?.open, onClick: () => { void recordUnknown() } }, t('unknownAdd'))),
+              h(Btn, { small: true, disabled: busy || question.trim() === '' || !status?.open || !creativeAllows(creative, 'write'), onClick: () => { void recordUnknown() } }, t('unknownAdd'))),
             unknownItems.length === 0
               ? h('div', { className: 'rea-muted' }, t('unknownEmpty'))
               : h('table', { className: 'rea-table' },
@@ -1430,7 +1521,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => { void load() }, [])
 
       const start = async () => {
-        if (!creative?.enabled) {
+        if (!creativeAllows(creative, 'system') || !creativeAllows(creative, 'network')) {
           setError(t('proxyNeedCreative'))
           return
         }
@@ -2426,6 +2517,29 @@ window.__ModuleLoader__.load({
       return h('span', { className: 'rea-risk ' + id, title: t(RISK_HINT[id]) }, t(RISK_I18N[id]))
     }
 
+    function TaskFlows({ t, tab, onSelect, showTabs, onToggleTabs }) {
+      const flows = [
+        { id: 'see', target: 'overview', title: t('flowSee'), hint: t('flowSeeHint'), active: ['overview', 'functions', 'strings', 'data', 'graph'].includes(tab) },
+        { id: 'compare', target: 'analysis', title: t('flowCompare'), hint: t('flowCompareHint'), active: tab === 'analysis' },
+        { id: 'report', target: 'report', title: t('flowReport'), hint: t('flowReportHint'), active: tab === 'report' || tab === 'evidence' },
+      ]
+      return h('section', { className: 'rea-flows', 'aria-label': t('flowTitle') },
+        h('div', { className: 'rea-flows-head' },
+          h('span', { className: 'rea-label' }, t('flowTitle')),
+          h('span', { className: 'rea-grow' }),
+          h('button', { type: 'button', className: 'rea-btn ghost small', onClick: onToggleTabs }, showTabs ? t('hideTabs') : t('showAllTabs'))),
+        h('div', { className: 'rea-flow-grid' },
+          flows.map((flow) => h('button', {
+            key: flow.id,
+            type: 'button',
+            className: 'rea-flow' + (flow.active ? ' active' : ''),
+            'aria-current': flow.active ? 'step' : undefined,
+            onClick: () => onSelect(flow.target),
+          },
+            h('span', { className: 'rea-flow-title' }, flow.title),
+            h('span', { className: 'rea-flow-steps' }, flow.hint)))))
+    }
+
     function CreativeSwitch({ t, enabled, busy, onToggle }) {
       return h('button', {
         type: 'button',
@@ -2469,13 +2583,32 @@ window.__ModuleLoader__.load({
             h(Btn, { small: true, kind: danger ? 'danger' : 'primary', onClick: onConfirm }, confirmLabel || t('confirmRun')))))
     }
 
-    function CreativeConfirmBody({ t }) {
+    function CreativeConfirmBody({ t, target, draft, onChange }) {
+      const capabilities = Array.isArray(draft?.capabilities) ? draft.capabilities : ['write']
+      const toggle = (id, checked) => {
+        const next = checked ? [...new Set([...capabilities, id])] : capabilities.filter((item) => item !== id)
+        onChange({ ...draft, capabilities: next })
+      }
       return h('div', { className: 'rea-dialog-body' },
         h('p', { style: { marginTop: 0 } }, t('creativeIntro')),
         h('ul', null,
           h('li', null, t('creativeRisk1')),
           h('li', null, t('creativeRisk2')),
           h('li', null, t('creativeRisk3'))),
+        h('div', { className: 'rea-creative-scope' },
+          h('strong', null, t('creativeCaps')),
+          h('label', { className: 'rea-check' }, h('input', { type: 'checkbox', checked: capabilities.includes('write'), onChange: (e) => toggle('write', e.target.checked) }), h('span', null, t('creativeCapWrite'))),
+          h('label', { className: 'rea-check' }, h('input', { type: 'checkbox', checked: capabilities.includes('system'), onChange: (e) => toggle('system', e.target.checked) }), h('span', null, t('creativeCapSystem'))),
+          h('label', { className: 'rea-check' }, h('input', { type: 'checkbox', checked: capabilities.includes('network'), onChange: (e) => toggle('network', e.target.checked) }), h('span', null, t('creativeCapNetwork'))),
+          h('div', { className: 'rea-field' },
+            h('span', { className: 'rea-label' }, t('creativeTtl')),
+            h('select', { className: 'rea-select', value: String(draft?.ttlMinutes ?? 30), onChange: (e) => onChange({ ...draft, ttlMinutes: Number(e.target.value) }) },
+              [15, 30, 60, 120].map((minutes) => h('option', { key: minutes, value: String(minutes) }, `${minutes} ${t('creativeTtlSuffix')}`)))),
+          h('div', { className: 'rea-field' },
+            h('span', { className: 'rea-label' }, t('creativeTarget')),
+            h('input', { className: 'rea-input', value: draft?.targetPrefix ?? '', placeholder: target?.path || t('creativeTargetHint'), onChange: (e) => onChange({ ...draft, targetPrefix: e.target.value }) })),
+          h('span', { className: 'rea-muted' }, t('creativeTargetHint')),
+          h('span', { className: 'rea-muted' }, t('creativeGrantHint'))),
         h('p', { className: 'rea-dialog-warn' }, t('creativeFooter')))
     }
 
@@ -2508,6 +2641,16 @@ window.__ModuleLoader__.load({
       if (!value.expiresAt) return true
       const time = Date.parse(value.expiresAt)
       return Number.isFinite(time) && time > Date.now()
+    }
+
+    function creativeAllows(creative, capability) {
+      if (!creative?.enabled) return false
+      if (Array.isArray(creative.capabilities) && !creative.capabilities.includes(capability)) return false
+      if (creative.expiresAt) {
+        const time = Date.parse(creative.expiresAt)
+        if (Number.isFinite(time) && time <= Date.now()) return false
+      }
+      return true
     }
 
     const EVIDENCE_VIEW_PARENTS = new Set([
@@ -2806,7 +2949,8 @@ window.__ModuleLoader__.load({
 
       const fields = meta ? fieldsOf(meta.parameters) : []
       const needsCreative = tool.risk !== 'read'
-      const blocked = needsCreative && !creative.enabled
+      const needsCapability = tool.risk === 'write' ? 'write' : 'system'
+      const blocked = needsCreative && !creativeAllows(creative, needsCapability)
 
       const setArg = (key, value) => {
         setArgs((prev) => {
@@ -3223,7 +3367,9 @@ window.__ModuleLoader__.load({
       const [functionSeed, setFunctionSeed] = React.useState(null)
       const [dragActive, setDragActive] = React.useState(false)
       const [upload, setUpload] = React.useState(null)
-      const [creative, setCreative] = React.useState({ enabled: false, since: null })
+      const [creative, setCreative] = React.useState({ enabled: false, since: null, capabilities: [], expiresAt: null })
+      const [creativeDraft, setCreativeDraft] = React.useState({ capabilities: ['write'], ttlMinutes: 30, targetPrefix: '' })
+      const [showTabs, setShowTabs] = React.useState(false)
       const [confirmState, setConfirmState] = React.useState(null)
       const [authorization, setAuthorization] = React.useState(null)
       const [authOpen, setAuthOpen] = React.useState(false)
@@ -3236,6 +3382,7 @@ window.__ModuleLoader__.load({
       const dragDepth = React.useRef(0)
       const fileInputRef = React.useRef(null)
       const confirmResolver = React.useRef(null)
+      const creativeDraftRef = React.useRef({ capabilities: ['write'], ttlMinutes: 30, targetPrefix: '' })
 
       const askConfirm = React.useCallback((payload) => new Promise((resolve) => {
         if (confirmResolver.current) confirmResolver.current(false)
@@ -3297,6 +3444,20 @@ window.__ModuleLoader__.load({
           if (Array.isArray(list)) setRecent(list.filter((item) => typeof item === 'string').slice(0, 8))
         } catch { /* ignore */ }
       }, [])
+
+      React.useEffect(() => {
+        if (!creative.enabled || !creative.expiresAt) return undefined
+        const remaining = Date.parse(creative.expiresAt) - Date.now()
+        const expire = () => setCreative((prev) => (prev.enabled
+          ? { ...prev, enabled: false, since: null, capabilities: [], expiresAt: null, targetPrefix: null }
+          : prev))
+        if (!(remaining > 0)) {
+          expire()
+          return undefined
+        }
+        const timer = setTimeout(expire, Math.min(remaining + 25, 2147483647))
+        return () => clearTimeout(timer)
+      }, [creative.enabled, creative.expiresAt])
 
       const saveAuthorization = async (values) => {
         const data = await api('authorize', values)
@@ -3539,10 +3700,23 @@ window.__ModuleLoader__.load({
           } catch { /* 错误已显示 */ }
           return
         }
+        const draft = {
+          capabilities: ['write'],
+          ttlMinutes: 30,
+          targetPrefix: target?.path ? String(target.path) : '',
+        }
+        creativeDraftRef.current = draft
+        setCreativeDraft(draft)
         const confirmed = await askConfirm({ kind: 'creative' })
         if (!confirmed) return
         try {
-          const data = await run('creative', () => api('creative', { enabled: true }))
+          const selected = creativeDraftRef.current
+          const data = await run('creative', () => api('creative', {
+            enabled: true,
+            capabilities: selected.capabilities,
+            ttlMinutes: selected.ttlMinutes,
+            targetPrefix: selected.targetPrefix,
+          }))
           setCreative(data.creative)
         } catch { /* 错误已显示 */ }
       }
@@ -3624,7 +3798,11 @@ window.__ModuleLoader__.load({
             h(BoltIcon, { size: 13 }),
             h('span', null, t('creativeOnHint')),
             h('span', { className: 'rea-grow' }),
-            h('span', { className: 'rea-muted' }, `${t('riskWrite')} · ${t('riskSystem')}`),
+            h('span', { className: 'rea-muted' }, [
+              ...(Array.isArray(creative.capabilities) ? creative.capabilities : []),
+              creative.targetPrefix ? `${t('creativeTarget')}: ${creative.targetPrefix}` : null,
+              creative.expiresAt ? new Date(creative.expiresAt).toLocaleTimeString() : null,
+            ].filter(Boolean).join(' · ')),
             h('button', { type: 'button', className: 'rea-btn ghost small', onClick: () => { void toggleCreative() } }, t('creativeDisable')))
           : null,
         h('section', { className: 'rea-targetbar' },
@@ -3649,10 +3827,19 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mono', style: { maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, upload.name || ''),
           h('div', { className: 'rea-progress' }, h('i', { style: { width: `${upload.progress}%` } }))) : null,
         error ? h('div', { className: 'rea-banner' }, h(WarningIcon, { size: 14 }), h('span', { className: 'rea-grow' }, error), h('button', { type: 'button', className: 'rea-btn ghost small', onClick: () => setError('') }, h(CloseIcon, { size: 12 }))) : null,
-        h('nav', { className: 'rea-tabs' }, tabs.map(([id, label, count]) => h('button', {
-          type: 'button', key: id, className: 'rea-tab' + (tab === id ? ' active' : ''),
-          onClick: () => setTab(id),
-        }, label, count !== undefined ? h('span', { className: 'count' }, String(count)) : null))),
+        h(TaskFlows, {
+          t,
+          tab,
+          showTabs,
+          onToggleTabs: () => setShowTabs((prev) => !prev),
+          onSelect: (next) => { setTab(next); setShowTabs(false) },
+        }),
+        showTabs
+          ? h('nav', { className: 'rea-tabs' }, tabs.map(([id, label, count]) => h('button', {
+            type: 'button', key: id, className: 'rea-tab' + (tab === id ? ' active' : ''),
+            onClick: () => setTab(id),
+          }, label, count !== undefined ? h('span', { className: 'count' }, String(count)) : null)))
+          : null,
         h(ErrorBoundary, null,
           h('main', { className: 'rea-body' },
           !status?.open && tab !== 'log' && tab !== 'palette'
@@ -3743,7 +3930,12 @@ window.__ModuleLoader__.load({
             confirmLabel: confirmState.kind === 'creative' ? t('creativeEnable') : t('confirmRun'),
             cancelLabel: t('cancel'),
             body: confirmState.kind === 'creative'
-              ? h(CreativeConfirmBody, { t })
+              ? h(CreativeConfirmBody, {
+                t,
+                target,
+                draft: creativeDraft,
+                onChange: (next) => { creativeDraftRef.current = next; setCreativeDraft(next) },
+              })
               : h(InvokeConfirmBody, { t, tool: confirmState.tool, risk: confirmState.risk, args: confirmState.args }),
             onConfirm: () => settleConfirm(true),
             onCancel: () => settleConfirm(false),
