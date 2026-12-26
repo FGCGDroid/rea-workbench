@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.6 — 2026-12-26
+
+### 修复
+
+- **guard 识别真实公共名**：`mcp__rea__*` 前缀工具现在按裸名规则判定；顶层直呼写/系统工具返回 `[REA_TOOL_GATED]`。
+- **policy 真正收敛公共名**：`deny` 保留真实 `mcp__rea__*` 注册名，不再依赖预设加载时 `getAll()` 是否能看到继承工具。
+- **叶子角色门禁**：先按完整公共名清单提前 `restrict`；旧版 DSH 拒绝未注册名字时退回已注册门禁工具集合，两者都失败才降级放行。
+- `rea-workbench/test` 新增真实公共名回归测试，防止后续升级再次失效。
+
+### 验证（DSH 0.4.0-alpha.2）
+
+- host 25/25、client 13/13、preset 12/12、插件单元测试 34/34。
+- 真实 `rea-reverse` 会话直呼 `mcp__rea__set_comment` → `Error: [REA_TOOL_GATED]`。
+- 同一会话直呼只读 `mcp__rea__binary_session` → 调用成功。
+- 真实 `rea-reverse-worker` 子智能体工具列表不再包含 `mcp__rea__set_comment`，只读工具保留。
+
 ## 1.4.5 — 2026-12-26
 
 ### 新增

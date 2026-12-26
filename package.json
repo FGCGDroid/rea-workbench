@@ -1,6 +1,6 @@
 {
   "name": "rea-workbench-repo",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "private": true,
   "description": "Test harness for the rea-workbench DSH bundle",
   "type": "module",

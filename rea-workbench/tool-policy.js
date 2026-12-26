@@ -41,17 +41,37 @@ export const CLEANUP_TOOLS = new Set([
 export const WRITE_PATTERN = /^(set_|annotate_|record_|update_|import_|patch_|rename_|delete_|remove_)/
 export const SYSTEM_PATTERN = /^(capture_|start_|stop_|install_|uninstall_|push_|pull_|collect_|instrument_|load_|unload_|resume_|execute_|gdb_|rizin_|cutter_|jeb_|frida_|export_web_|recover_|extract_)/
 
-/** 给 `ctx.tools.restrict({ deny })` 用的扁平数组（去重 + 排序，便于 diff 与断言） */
+/**
+ * `ctx.tools` 注册的是 REA MCP 的公共工具名：`mcp__rea__${rawName}`
+ * （见 index.js 的 resolveReaTool / invoke）。上面的集合与正则以裸名定义，
+ * 因此判定前必须先剥掉这一层公共命名空间；否则 guard 看到
+ * `mcp__rea__set_bookmark` 会误判为只读工具，policy 也会得到空 deny。
+ *
+ * 注意：只用于“判定”。传给 `ctx.tools.restrict({ deny })` 的仍必须是
+ * 注册表里的真实公共名（带前缀），不能把裸名交给 restrict。
+ */
+export const REA_TOOL_PREFIX = 'mcp__rea__'
+
+/** 把 REA 公共工具名还原为策略表里的裸名；非字符串原样返回。 */
+export function bareToolName(name) {
+  return typeof name === 'string' && name.startsWith(REA_TOOL_PREFIX)
+    ? name.slice(REA_TOOL_PREFIX.length)
+    : name
+}
+
+/** 给 `ctx.tools.restrict({ deny })` 用的裸工具名扁平数组（去重 + 排序，便于 diff 与断言） */
 export const GATED_TOOL_NAMES = Object.freeze(
   [...new Set([...WRITE_TOOLS, ...SYSTEM_TOOLS])].sort(),
 )
 
 /**
- * 该工具是否应受门禁约束。
+ * 该工具是否应受门禁约束（同时接受裸名与真实公共名 `mcp__rea__*`）。
  * 清理类一律放行，即使它的名字命中了前缀正则。
  */
 export function isGatedTool(name) {
   if (typeof name !== 'string' || name === '') return false
-  if (CLEANUP_TOOLS.has(name)) return false
-  return WRITE_TOOLS.has(name) || SYSTEM_TOOLS.has(name) || WRITE_PATTERN.test(name) || SYSTEM_PATTERN.test(name)
+  const bare = bareToolName(name)
+  if (bare === '') return false
+  if (CLEANUP_TOOLS.has(bare)) return false
+  return WRITE_TOOLS.has(bare) || SYSTEM_TOOLS.has(bare) || WRITE_PATTERN.test(bare) || SYSTEM_PATTERN.test(bare)
 }

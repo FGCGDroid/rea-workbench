@@ -49,7 +49,9 @@ export function decide(execution) {
   if (execution?.parent !== undefined) return undefined
 
   return {
-    reason: `「${toolName}」是写操作或系统操作，不允许模型直接调用。`
+    // 宿主把 reason 作为 `Error: ${reason}` 的纯文本交给模型，并不展示 info；
+    // 因此把错误码同时写进 reason，保证模型与界面都能看到可引用的 REA_TOOL_GATED。
+    reason: `[${DENIAL_CODE}] 「${toolName}」是写操作或系统操作，不允许模型直接调用。`
       + '请改用 rea_workbench：先用 action=catalog 查参数，再用 action=invoke 并显式传 confirm:true；'
       + '写/系统动作还需要在界面上开启「创造模式」。',
     info: { name: toolName, code: DENIAL_CODE },

@@ -1,8 +1,10 @@
 /**
  * `policy.js`（预设作用域内的工具收敛）与 `tool-policy.js`（唯一真源）的测试。
  *
- * 重点不是"能跑"，而是三条失败路径都不许把预设拖挂：
- *   读不到工具清单 / 没有已注册门禁工具 / restrict 抛错 —— 三者都必须降级放行。
+ * 重点不是"能跑"，而是：
+ *   - 完整公共名清单（mcp__rea__*）必须提前进入 deny，不能依赖预设加载时的 getAll()；
+ *   - 旧版 restrict 拒绝未知名字时要回退到已注册集合；
+ *   - 两条路都失败才降级放行，绝不能让预设挂掉。
  */
 
 import test from 'node:test'
@@ -12,12 +14,17 @@ import { apply, inject, name } from '../policy.js'
 import { CLEANUP_TOOLS, GATED_TOOL_NAMES, WRITE_TOOLS, isGatedTool } from '../tool-policy.js'
 
 /** 最小 Host ctx 替身 */
-const makeHost = (definitions, { restrictThrows = false } = {}) => {
+const makeHost = (definitions, { restrictThrows = false, rejectUnknown = false } = {}) => {
   const restricted = []
   const warned = []
   const infoed = []
   const disposers = []
   let lifted = 0
+  const known = new Set(
+    (Array.isArray(definitions) ? definitions : [])
+      .map((definition) => definition?.name)
+      .filter((toolName) => typeof toolName === 'string'),
+  )
 
   const ctx = {
     effect(fn) {
@@ -32,12 +39,19 @@ const makeHost = (definitions, { restrictThrows = false } = {}) => {
       debug() {},
     },
     tools: {
+      getAll() {
+        if (definitions instanceof Error) throw definitions
+        return definitions
+      },
       definitions() {
         if (definitions instanceof Error) throw definitions
         return definitions
       },
       restrict(filter) {
         if (restrictThrows) throw new Error('restrict unavailable')
+        if (rejectUnknown && filter.deny.some((toolName) => !known.has(toolName))) {
+          throw new Error('unknown tool in deny')
+        }
         restricted.push(filter)
         return () => { lifted += 1 }
       },
@@ -53,7 +67,7 @@ test('插件元数据：名称与硬依赖', () => {
   assert.equal(typeof apply, 'function')
 })
 
-test('只收敛"当前真实注册"的门禁工具', () => {
+test('写/系统类工具全部进入 deny：完整公共名清单不依赖当前注册表', () => {
   const registered = [
     { name: 'set_comment' },
     { name: 'install_adb_package' },
@@ -66,33 +80,65 @@ test('只收敛"当前真实注册"的门禁工具', () => {
 
   assert.equal(host.restricted.length, 1)
   const { deny } = host.restricted[0]
-  assert.deepEqual([...deny].sort(), ['install_adb_package', 'set_comment', 'set_custom_flag'])
+  for (const gated of GATED_TOOL_NAMES) {
+    assert.ok(deny.includes(`mcp__rea__${gated}`), `完整清单缺少 mcp__rea__${gated}`)
+  }
+  assert.ok(deny.includes('set_custom_flag'), '已注册且命中前缀规则的工具也应进入 deny')
   assert.equal(deny.includes('read_bytes'), false, '只读工具不该被收敛')
+  assert.equal(deny.includes('mcp__rea__read_bytes'), false, '公共只读工具不该被收敛')
   assert.equal(deny.includes('rea_workbench'), false, '多路复用器本身必须保留')
 })
 
-test('deny 里不得出现未注册的名字（restrict 遇 unknown 会抛错）', () => {
-  const registered = [{ name: 'set_comment' }]
+test('真实公共名 mcp__rea__*：deny 保留公共前缀并覆盖固定清单', () => {
+  // 回归：policy.apply 从 ctx.tools.getAll() 得到的是公共名（带 mcp__rea__ 前缀）。
+  // 旧版拿裸名规则直接匹配公共名 → deny 为空 → 叶子角色实际没有被收敛。
+  const registered = [
+    { name: 'mcp__rea__set_comment' },
+    { name: 'mcp__rea__install_adb_package' },
+    { name: 'mcp__rea__set_custom_flag' },
+    { name: 'mcp__rea__close_binary' },
+    { name: 'mcp__rea__close_frida_session' },
+    { name: 'mcp__rea__read_bytes' },
+    { name: 'mcp__rea__list_procedures' },
+    { name: 'mcp__rea__rea_workbench' },
+  ]
   const host = makeHost(registered)
   apply(host.ctx)
 
+  assert.equal(host.restricted.length, 1, '真实公共名必须进入 restrict')
   const { deny } = host.restricted[0]
-  for (const toolName of deny) {
-    assert.ok(registered.some((d) => d.name === toolName), `${toolName} 并未注册，会导致挂载失败`)
+  for (const gated of GATED_TOOL_NAMES) {
+    assert.ok(deny.includes(`mcp__rea__${gated}`), `完整清单缺少 mcp__rea__${gated}`)
   }
+  assert.ok(deny.includes('mcp__rea__set_custom_flag'), '已注册且命中前缀规则的公共名也应收敛')
+  assert.equal(deny.includes('mcp__rea__read_bytes'), false, '只读工具不该被收敛')
+  assert.equal(deny.includes('mcp__rea__close_binary'), false, '清理工具不该被收敛')
+  assert.equal(deny.includes('mcp__rea__rea_workbench'), false, '多路复用器本身必须保留')
 })
 
-test('没有任何已注册门禁工具时：不调用 restrict，也不抛错', () => {
+test('旧版 restrict 拒绝未知名字时：退回已注册门禁工具集合', () => {
+  const host = makeHost([{ name: 'mcp__rea__set_comment' }], { rejectUnknown: true })
+  assert.doesNotThrow(() => apply(host.ctx))
+
+  assert.equal(host.restricted.length, 1, '回退后应真正下发 restrict')
+  const { deny } = host.restricted[0]
+  assert.deepEqual(deny, ['mcp__rea__set_comment'])
+  assert.ok(host.warned.length >= 1, '回退应留下 warn 以便排查')
+})
+
+test('getAll 看不到继承工具时：仍按固定清单提前 deny', () => {
   const host = makeHost([{ name: 'read_bytes' }, { name: 'list_procedures' }])
   assert.doesNotThrow(() => apply(host.ctx))
-  assert.equal(host.restricted.length, 0, '无匹配时不应下发空 deny')
+  assert.equal(host.restricted.length, 1, '不能因当前注册表为空就跳过收敛')
+  assert.ok(host.restricted[0].deny.includes('mcp__rea__set_comment'))
   assert.equal(host.warned.length, 0, '这不是异常路径，不该 warn')
 })
 
-test('definitions 读不到时：降级放行，不阻断预设', () => {
+test('注册表读不到时：仍按固定清单收敛，不阻断预设', () => {
   const host = makeHost(new Error('registry unavailable'))
   assert.doesNotThrow(() => apply(host.ctx))
-  assert.equal(host.restricted.length, 0)
+  assert.equal(host.restricted.length, 1)
+  assert.ok(host.restricted[0].deny.includes('mcp__rea__set_comment'))
   assert.ok(host.warned.length >= 1, '应留下 warn 以便排查')
 })
 
@@ -140,6 +186,18 @@ test('唯一真源：非字符串与空名安全返回 false', () => {
   assert.equal(isGatedTool(undefined), false)
   assert.equal(isGatedTool(''), false)
   assert.equal(isGatedTool(42), false)
+  assert.equal(isGatedTool('mcp__rea__'), false, '只有前缀没有裸名，不应误判')
+})
+
+test('唯一真源：isGatedTool 同时识别裸名与真实公共名，清理类不误伤', () => {
+  for (const raw of ['set_bookmark', 'install_adb_package', 'capture_process_scenario', 'gdb_console', 'export_evidence_bundle']) {
+    assert.equal(isGatedTool(raw), true, raw)
+    assert.equal(isGatedTool(`mcp__rea__${raw}`), true, `mcp__rea__${raw}`)
+  }
+  for (const raw of ['read_bytes', 'list_procedures', 'rea_workbench', 'close_binary', 'close_frida_session', 'gdb_session_status']) {
+    assert.equal(isGatedTool(raw), false, raw)
+    assert.equal(isGatedTool(`mcp__rea__${raw}`), false, `mcp__rea__${raw}`)
+  }
 })
 
 test('唯一真源：WRITE_TOOLS 全部进入 GATED_TOOL_NAMES', () => {

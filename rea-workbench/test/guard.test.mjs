@@ -60,6 +60,7 @@ test('decide：顶层直呼门禁工具 → 拒绝，且给出可操作指引', 
   assert.ok(denial, `${gated} 应被拒绝`)
   assert.equal(denial.info.code, DENIAL_CODE)
   assert.equal(denial.info.name, gated)
+  assert.match(denial.reason, new RegExp(`\\[${DENIAL_CODE}\\]`), '可见的拒绝原因必须带错误码')
   assert.match(denial.reason, /rea_workbench/, '必须告诉模型正确的调用方式')
   assert.match(denial.reason, /confirm/)
   assert.match(denial.reason, /创造模式/)
@@ -90,6 +91,28 @@ test('decide：所有门禁工具都被覆盖', () => {
   for (const gated of GATED_TOOL_NAMES) {
     assert.ok(decide({ name: gated }), `${gated} 必须被拦`)
   }
+})
+
+test('decide：真实公共名 mcp__rea__* 顶层直呼同样被拒', () => {
+  // 回归：ctx.tools 实际注册的是带 mcp__rea__ 前缀的公共名；旧实现只认裸名，
+  // 导致 E2E 直呼 mcp__rea__set_bookmark 到达后端而不是返回 REA_TOOL_GATED。
+  for (const raw of GATED_TOOL_NAMES) {
+    const publicName = `mcp__rea__${raw}`
+    const denial = decide({ name: publicName })
+    assert.ok(denial, `${publicName} 必须被拦`)
+    assert.equal(denial.info.code, DENIAL_CODE)
+    assert.equal(denial.info.name, publicName, '拒绝信息应保留真实公共名，便于模型改正')
+    assert.match(denial.reason, new RegExp(`\\[${DENIAL_CODE}\\]`), '公共名的可见拒绝原因也要带错误码')
+    assert.ok(denial.reason.includes(publicName), '可见拒绝原因应使用真实注册的公共名')
+  }
+})
+
+test('decide：带公共前缀的只读/清理工具仍放行，嵌套调用也放行', () => {
+  for (const raw of ['read_bytes', 'list_procedures', 'rea_workbench', 'close_binary', 'close_frida_session', 'gdb_session_status']) {
+    const publicName = `mcp__rea__${raw}`
+    assert.equal(decide({ name: publicName }), undefined, `${publicName} 不该被拦`)
+  }
+  assert.equal(decide({ name: 'mcp__rea__set_bookmark', parent: Symbol('nested') }), undefined)
 })
 
 // ── 插件挂载 ──────────────────────────────────────────────
