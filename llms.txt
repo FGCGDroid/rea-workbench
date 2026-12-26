@@ -1,12 +1,12 @@
 # rea-workbench
 
-> DeepSeek Harness 上的 REA 逆向分析模式与工作台：证据台账、深度覆盖、函数 CFG、19 个技能。
+> DeepSeek Harness 上的 REA 逆向分析模式与工作台：证据台账、深度覆盖、函数 CFG、作用域授权、代码层门禁、19 个技能。
 > Repo: https://github.com/FGCGDroid/rea-workbench
 
 ## 是什么
 
 - DSH agent 模式：`rea-reverse`（主） + `rea-reverse-worker`（叶子）
-- 可视化工作台：概览 / 分析 / 函数 / 字符串 / 数据 / 调用图 / 证据 / 报告 / 日志
+- 可视化工作台：首屏 3 条任务流（看懂目标 / 版本对比 / 交付报告）+ 可展开的高级标签
 - 通过 REA MCP 调用 Ghidra 等后端，不内置调试器/仿真器
 - 每条结论带 evidence ID、限制与未解项
 
@@ -15,8 +15,15 @@
 - `rea_workbench action=status|open|overview|procedures|strings|function|cfg|xrefs|call_graph|segments|names|bytes|search_bytes|report|close`
 - 批量/对比：`analyze_batch`、`diff_functions`、`coverage`、`deep_scan`、`deep_rows`
 - 证据：`ledger`、`evidence_view`、`readiness`、`unknowns`、`unknown_record`
-- 写操作：`annotate_plan`、`annotate_apply`（需要创造模式 + 确认）
+- 写操作：`annotate_plan`、`annotate_apply`（需要 `write` 能力授权 + 有效期 + 逐次确认；结果带 `undo`）
 - 细粒度能力：`mcp__rea__*`（先 `action=catalog`）
+
+## 授权与门禁
+
+- 创造模式按能力（`write` / `system` / `network`）+ 目标路径前缀 + 有效期（默认 30 分钟）授权；写/系统操作默认拒绝，到期自动失效。
+- 主模式 `rea-tool-guard` 拦截模型顶层直呼写/系统原生工具；叶子角色 `rea-tool-policy` 在作用域内 `restrict` 写/系统工具。
+- 门禁匹配真实公共名 `mcp__rea__*`；`policy` 优先用完整公共名清单提前 deny，旧版不接受未注册名字时回退到已注册集合。
+- 创造模式只能由用户在界面开启；模型不能代开或代填授权声明。
 
 ## 技能
 
@@ -28,7 +35,7 @@
 git clone https://github.com/FGCGDroid/rea-workbench.git
 ```
 
-在 DSH profile 中把 `rea-workbench/` 链接为 `@local/rea-workbench`，重启后在新建会话选择「逆向分析模式」。
+在 DSH profile 中安装 `rea-workbench/` bundle，重启后在新建会话选择「逆向分析模式」。
 
 ## 边界
 
@@ -42,4 +49,5 @@ git clone https://github.com/FGCGDroid/rea-workbench.git
 ```bash
 npm install
 npm test
+node --test rea-workbench/test/smoke.test.mjs rea-workbench/test/policy.test.mjs rea-workbench/test/guard.test.mjs
 ```

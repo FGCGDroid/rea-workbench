@@ -155,8 +155,9 @@ flowchart LR
 ### 代码层门禁
 
 - `tool-policy.js` 是写/系统工具集合的唯一真源。
-- 主模式预设挂 `rea-tool-guard`：模型顶层直呼写/系统原生工具会被拒绝，经 `rea_workbench` 的确认/授权通路放行。
-- 叶子执行角色预设挂 `rea-tool-policy`：在作用域内收敛写/系统工具。
+- 真实注册名是 `mcp__rea__*`；guard / policy 判定前剥离前缀，传给 `restrict` 的 deny 保留真实公共名。
+- 主模式预设挂 `rea-tool-guard`：模型顶层直呼写/系统原生工具会被拒绝并返回 `[REA_TOOL_GATED]`，经 `rea_workbench` 的确认/授权通路放行。
+- 叶子执行角色预设挂 `rea-tool-policy`：优先按完整公共名清单提前 `restrict`，不依赖预设加载时 `getAll()` 是否能看到继承工具；旧版拒绝未注册名字时回退到已注册门禁集合。
 - `callRea` 中央门禁与界面 `invokeTool` 共用同一套能力判定，内部调用也不能绕过。
 - 发布源使用强约束上传版预设，工作台/门禁行随包分发。
 
@@ -325,6 +326,7 @@ npm test
 | `tests/host-smoke.mjs` | 工具目录、门禁、授权、台账、CFG、配方、覆盖 |
 | `tests/client-render.mjs` | 面板、证据、分析、CFG、写工具确认 |
 | `tests/preset-yaml.mjs` | YAML、preset、skills frontmatter |
+| `rea-workbench/test/*.test.mjs` | 插件 Host、guard、policy、公共工具名门禁与上传路由 |
 
 CI：GitHub Actions `tests`，push/PR 自动跑。
 
