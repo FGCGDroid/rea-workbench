@@ -168,6 +168,9 @@ check('避开会让整个预设挂载失败的已知行', () => {
       !names.includes('@deepseek-ai/dsh-tool-subagent-control/list-agents'),
       `${preset.config.id}: list-agents 行在当前 DSH 上 never started，会让整个预设不可用`,
     )
+    for (const removed of ['@deepseek-ai/dsh-workflow-ptc', '@deepseek-ai/dsh-tool-workflow', '@deepseek-ai/dsh-tool-ralph']) {
+      assert.ok(!names.includes(removed), `${preset.config.id}: DSH 0.3.0-rc.3 已移除 ${removed}`)
+    }
     for (const row of rows) {
       if (row.name !== '@deepseek-ai/dsh-tool-todo') continue
       assert.equal(row.config?.allowParallelInProgress, true, `${preset.config.id}: tool-todo 必须显式给 allowParallelInProgress`)

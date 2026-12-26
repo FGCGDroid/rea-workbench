@@ -229,14 +229,6 @@
                   toolName: subagent_fork
                   backgroundMode: continuable
 
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
-
           # ── model-facing rows ─────────────────────────────────────────────
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
