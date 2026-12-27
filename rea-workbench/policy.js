@@ -23,7 +23,7 @@ export const name = 'rea-tool-policy'
 export const inject = ['tools']
 
 export function apply(ctx) {
-  ctx.effect(() => installGate(ctx, { gate: 'rea-tool-policy', primary: 'restrict' }))
+  ctx.effect(() => installGate(ctx, { gate: 'rea-tool-policy', primary: 'restrict', presetId: 'rea-reverse-worker' }))
 }
 
 export default { name, inject, apply }

@@ -280,3 +280,32 @@ test('清理：卸载后 restrict/guard/listener 被撤销', () => {
   host.announce(host.createAgent('w2'))
   assert.equal(host.gateStatus('rea-tool-policy'), last, '卸载后事件不应再被处理')
 })
+
+test('预设重绑：无新的 agent/created，仅 tools/change / agent-preset/selected 发现 worker Agent 并应用 restrict', () => {
+  const host = makeGateHost({ withRegistry: true })
+  try {
+    apply(host.ctx)
+    assert.equal(host.gateStatus('rea-tool-policy').status, 'pending')
+
+    const agent = host.createAgent('rebind-worker', { composed: 'rea-reverse-worker' })
+    host.emitToolsChange()
+    const after = host.gateStatus('rea-tool-policy')
+    assert.equal(after.status, 'ok', JSON.stringify(after))
+    assert.equal(after.mode, 'restrict')
+    assert.equal(host.tools.getAll(agent).some((tool) => tool.name === 'mcp__rea__set_comment'), false)
+
+    host.setComposed(agent, 'cordis')
+    host.emitToolsChange()
+    assert.equal(host.gateStatus('rea-tool-policy').status, 'pending')
+
+    host.selectPreset(agent, 'rea-reverse-worker')
+    const again = host.gateStatus('rea-tool-policy')
+    assert.equal(again.status, 'ok', JSON.stringify(again))
+    assert.equal(again.mode, 'restrict')
+
+    host.selectPreset(agent, 'cordis')
+    assert.equal(host.gateStatus('rea-tool-policy').status, 'pending')
+  } finally {
+    host.cleanup()
+  }
+})

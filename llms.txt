@@ -23,7 +23,8 @@
 - 创造模式按能力（`write` / `system` / `network`）+ 目标路径前缀 + 有效期（默认 30 分钟）授权；写/系统操作默认拒绝，到期自动失效。
 - 主模式 `rea-tool-guard` 拦截经工具派发管线的写/系统原生工具调用（带 `parent` 的嵌套调用也拒绝）；合法写通路是 `rea_workbench` 直接 `definition.execute`，受工作台创造模式/授权/确认门禁约束。叶子角色 `rea-tool-policy` 在作用域内 `restrict` 写/系统工具。
 - 门禁匹配真实公共名 `mcp__rea__*`；`policy` 的 deny = 固定清单 + 已注册写/系统 REA 工具，新注册工具在 `tools/change` 时补入并复验。
-- 挂载失败/部分挂载无法撤销：写 `failed` 并阻断预设。验证在真实 `agent/created` 与 `tools/change` 时进行：guard 用带 `agent` 的 `checkGuards`，restrict 用 `getAll(agent)` + `getRegistration(name, agent)`（unscoped `getAll()` 不能当 restrict 验证依据）。
+- 挂载失败/部分挂载无法撤销：写 `failed` 并阻断预设。验证在真实 `agent/created`、`tools/change` 与 `agent-preset/selected` 时进行：guard 用带 `agent` 的 `checkGuards`，restrict 用 `getAll(agent)` + `getRegistration(name, agent)`（unscoped `getAll()` 不能当 restrict 验证依据）。
+- 预设重绑（新会话先以默认 `cordis` 预设创建 Agent、之后选择「逆向分析模式」只发 `agent-preset/selected` 并重绑 scope，不重发 `agent/created`）：门禁按入口声明的 `presetId`（`rea-reverse` / `rea-reverse-worker`）通过 `agents.list()` + `agentPresets.composedPreset(agent.ctx)` 发现/清理 live Agent；切出预设后状态回到 `pending`。
 - 降级：guard 验证失败 → 撤销 guard → restrict 复验；restrict 验证失败 → 撤销 restrict → guard 复验；撤销失败或两层都失败 → `failed` 并阻断 Agent 创建。主模式降级 restrict 时模型直呼写工具被隐藏，但 `rea_workbench` 内部 invoke 仍可解析并走确认通道。
 - 状态 `pending / degraded / failed / ok` 通过 `status.gates` 和工作台横幅可见，状态文件 `$DSH_HOME/rea-workbench/gate-status.json`；`tests/real-dsh-gates.mjs` 用真实 DSH 运行包做集成验证。
 - 创造模式只能由用户在界面开启；模型不能代开或代填授权声明。

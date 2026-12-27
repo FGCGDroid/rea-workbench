@@ -70,7 +70,7 @@ function toolDefinition(name) {
   }
 }
 
-async function makeHost({ tools = ALL_TOOLS, gate = null } = {}) {
+async function makeHost({ tools = ALL_TOOLS, gate = null, withRegistry = false } = {}) {
   const root = new Context()
   await root.plugin(SystemPrompt)
   await root.plugin(ToolsService)
@@ -92,13 +92,47 @@ async function makeHost({ tools = ALL_TOOLS, gate = null } = {}) {
     apply(ctx) { presetTools = ctx.tools },
   })
 
+  // 可选：模拟 DSH 的真实 agents / agentPresets 服务（仅用于预设重绑场景）。
+  const otherKey = {}
+  const registryAgents = new Map()
+  const composedByCtx = new WeakMap()
+  const bindings = new WeakMap()
+  if (withRegistry) {
+    root.provide('agents', {
+      get: (id) => registryAgents.get(id) ?? null,
+      list: () => [...registryAgents.values()],
+    })
+    root.provide('agentPresets', {
+      composedPreset: (agentCtx) => composedByCtx.get(agentCtx),
+    })
+  }
+
   const agents = []
-  const createAgent = (id) => {
+  const createAgent = (id, options = {}) => {
     const agent = { id, session: { header: { origin: 'user' }, append() {} } }
-    bindScopeParent(agent, presetKey)
-    createScope(root, agent)
+    const parentKey = options.parentKey ?? presetKey
+    const binding = bindScopeParent(agent, parentKey)
+    const scope = createScope(root, agent)
+    agent.ctx = scope.ctx
+    bindings.set(agent, binding)
+    if (withRegistry) {
+      registryAgents.set(id, agent)
+      composedByCtx.set(agent.ctx, options.composed ?? 'rea-reverse')
+    }
     agents.push(agent)
     return agent
+  }
+  // 预设重绑：真实 DSH 的 recompose 会 rebind scope parent、更新 composed preset，
+  // 然后发 tools/change；用户会话日志的 agent-preset/selected 事件随后再触发
+  // global 的 agent-preset/selected(sessionId, agentPreset)。这两个事件都不重发 agent/created。
+  const rebind = (agent, { parentKey, composed, event = 'tools/change' }) => {
+    const binding = bindings.get(agent)
+    if (!binding || typeof binding.rebind !== 'function') throw new Error('test: agent binding missing')
+    binding.rebind(parentKey)
+    if (withRegistry) composedByCtx.set(agent.ctx, composed)
+    if (event === 'tools/change') root.emit('tools/change')
+    else if (event === 'agent-preset/selected') root.emit('agent-preset/selected', agent.id, composed)
+    else throw new Error(`test: unknown rebind event ${event}`)
   }
   const announce = async (agent) => {
     await root.serial(scopeTarget(agent, agent), 'agent/created', { agent })
@@ -127,7 +161,7 @@ async function makeHost({ tools = ALL_TOOLS, gate = null } = {}) {
 
   return {
     root, presetScope, presetKey, presetTools, createAgent, announce, mountGate, dispatch,
-    gateStatus, patchPrototype, registerTool, dispose,
+    gateStatus, patchPrototype, registerTool, dispose, withRegistry, otherKey, rebind,
     get registeredCount() { return registeredCount },
   }
 }
@@ -418,6 +452,89 @@ await check('guard 降级 restrict 后撤销失败 → 状态 failed 并阻断 A
     assert.match(String(status.reason), /无法撤销已挂载的 guard/)
   } finally {
     restoreGuard()
+    await host.dispose()
+  }
+})
+
+// ── 10. 真实新会话流程：默认预设 → 选择逆向分析模式只重绑，不重发 agent/created ──
+await check('guard：新会话先以默认预设创建 Agent，后选择 rea-reverse 只重绑（无新的 agent/created）→ tools/change 发现并验证通过', async () => {
+  const host = await makeHost({ gate: 'guard', withRegistry: true })
+  try {
+    await host.mountGate(guardModule.default)
+    assert.equal(host.gateStatus('rea-tool-guard').status, 'pending')
+
+    // 真实流程：session header 记录 agentPreset=cordis，agent/created 发生在绑定 cordis 时
+    const agent = host.createAgent('agent-rebind-guard', { parentKey: host.otherKey, composed: 'cordis' })
+    await host.announce(agent)
+    assert.equal(host.gateStatus('rea-tool-guard').status, 'pending', '非本预设 Agent 不应被验证')
+    assert.equal(host.presetTools.checkGuards(probe('mcp__rea__set_comment', agent)), undefined, '重绑前不应看到预设 guard')
+
+    // 用户在 UI 选择「逆向分析模式」：recompose 重绑 scope 并发 tools/change（不再发 agent/created）
+    host.rebind(agent, { parentKey: host.presetKey, composed: 'rea-reverse', event: 'tools/change' })
+    const afterBind = host.gateStatus('rea-tool-guard')
+    assert.equal(afterBind.status, 'ok', JSON.stringify(afterBind))
+    assert.equal(afterBind.mode, 'guard')
+    assert.ok(afterBind.checked >= GATED_TOOL_NAMES.length + 1, `checked=${afterBind.checked}`)
+    assert.equal(host.presetTools.checkGuards(probe('mcp__rea__set_comment', agent))?.info?.code, DENIAL_CODE)
+    const blocked = await host.dispatch(agent, 'mcp__rea__set_comment', {})
+    assert.equal(blocked.results[0].result.isError, true)
+    const read = await host.dispatch(agent, 'mcp__rea__read_bytes', {})
+    assert.equal(read.results[0].result.isError, false)
+
+    // 切回其他预设：agent-preset/selected 事件应移除该 Agent → 不再声称已验证
+    host.rebind(agent, { parentKey: host.otherKey, composed: 'cordis', event: 'agent-preset/selected' })
+    assert.equal(host.gateStatus('rea-tool-guard').status, 'pending', '切出预设后不应继续声称已验证')
+    assert.equal(host.presetTools.checkGuards(probe('mcp__rea__set_comment', agent)), undefined, '切出后 guard 不再覆盖该 Agent')
+
+    // 再切回本预设：仅有 agent-preset/selected（无 agent/created）也要重新发现并验证
+    host.rebind(agent, { parentKey: host.presetKey, composed: 'rea-reverse', event: 'agent-preset/selected' })
+    assert.equal(host.gateStatus('rea-tool-guard').status, 'ok')
+    assert.equal(host.presetTools.checkGuards(probe('mcp__rea__set_comment', agent))?.info?.code, DENIAL_CODE)
+
+    // 仅 tools/change（registry 同步路径）也应清理切出预设的 Agent
+    host.rebind(agent, { parentKey: host.otherKey, composed: 'cordis', event: 'tools/change' })
+    assert.equal(host.gateStatus('rea-tool-guard').status, 'pending', 'registry 同步应清理切出预设的 Agent')
+  } finally {
+    await host.dispose()
+  }
+})
+
+await check('policy：默认预设 → 选择 rea-reverse-worker 只重绑（无新的 agent/created）→ 重绑后 agent 视图隐藏写工具', async () => {
+  const host = await makeHost({ gate: 'policy', withRegistry: true })
+  try {
+    await host.mountGate(policyModule.default)
+    assert.equal(host.gateStatus('rea-tool-policy').status, 'pending')
+
+    const agent = host.createAgent('agent-rebind-policy', { parentKey: host.otherKey, composed: 'cordis' })
+    await host.announce(agent)
+    assert.equal(host.gateStatus('rea-tool-policy').status, 'pending')
+    // 重绑前（不在 worker 预设）不应被 restrict 隐藏
+    assert.ok(host.presetTools.getAll(agent).some((tool) => tool.name === 'mcp__rea__set_comment'))
+
+    // recompose 先重绑 scope 并发 tools/change
+    host.rebind(agent, { parentKey: host.presetKey, composed: 'rea-reverse-worker', event: 'tools/change' })
+    const afterRebind = host.gateStatus('rea-tool-policy')
+    assert.equal(afterRebind.status, 'ok', JSON.stringify(afterRebind))
+    assert.equal(afterRebind.mode, 'restrict')
+    const visible = host.presetTools.getAll(agent).map((tool) => tool.name)
+    for (const name of ['mcp__rea__set_comment', 'mcp__rea__annotate_native_function', 'mcp__rea__capture_web_screenshot']) {
+      assert.equal(visible.includes(name), false, `${name} 应在重绑后隐藏`)
+      assert.equal(host.presetTools.getRegistration(name, agent), undefined, `${name} getRegistration 应为空`)
+    }
+    assert.ok(visible.includes('mcp__rea__read_bytes'))
+    const blocked = await host.dispatch(agent, 'mcp__rea__set_comment', {})
+    assert.equal(blocked.results[0].result.isError, true)
+
+    // 切出 worker 预设（agent-preset/selected）→ 不再声称已验证
+    host.rebind(agent, { parentKey: host.otherKey, composed: 'cordis', event: 'agent-preset/selected' })
+    assert.equal(host.gateStatus('rea-tool-policy').status, 'pending')
+
+    // 再切回：仅 agent-preset/selected 发现 → ok
+    host.rebind(agent, { parentKey: host.presetKey, composed: 'rea-reverse-worker', event: 'agent-preset/selected' })
+    const again = host.gateStatus('rea-tool-policy')
+    assert.equal(again.status, 'ok', JSON.stringify(again))
+    assert.equal(again.mode, 'restrict')
+  } finally {
     await host.dispose()
   }
 })

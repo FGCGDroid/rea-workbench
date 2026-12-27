@@ -320,6 +320,7 @@ export function decide(execution) {
 export function installGate(ctx, options) {
   const gate = options?.gate
   const primary = options?.primary
+  const presetId = typeof options?.presetId === 'string' && options.presetId !== '' ? options.presetId : null
   if (gate !== 'rea-tool-guard' && gate !== 'rea-tool-policy') throw new Error('installGate: 未知门禁名')
   if (primary !== 'guard' && primary !== 'restrict') throw new Error('installGate: 未知主模式')
 
@@ -626,9 +627,49 @@ export function installGate(ctx, options) {
     }
   }
 
+  /**
+   * DSH 新建会话时可能先用默认预设创建 Agent，之后在 UI 选择「逆向分析模式」
+   * 只触发 agent-preset/selected 并重新绑定 scope，不会再发 agent/created。
+   * recompose 绑定后会发 tools/change。这里按当前 live Agent 的 composed preset
+   * 发现/清理属于本预设的 Agent（presetId 由插件入口声明）。
+   */
+  const syncAgentsFromRegistry = () => {
+    if (presetId === null || typeof ctx.get !== 'function') return
+    let presets = null
+    let agents = null
+    try {
+      const service = ctx.get('agents')
+      if (!service || typeof service.list !== 'function') return
+      agents = service.list()
+      presets = ctx.get('agentPresets')
+    } catch { return }
+    if (!Array.isArray(agents)) return
+    if (!presets || typeof presets.composedPreset !== 'function') return
+    const resolved = new Map()
+    for (const agent of agents) {
+      try {
+        resolved.set(agent, presets.composedPreset(agent.ctx))
+      } catch { /* unknown membership: keep existing decision */ }
+    }
+    for (const [agent, composed] of resolved) {
+      if (composed === presetId) state.knownAgents.add(agent)
+    }
+    for (const agent of [...state.knownAgents]) {
+      if (resolved.has(agent) && resolved.get(agent) !== presetId) {
+        state.knownAgents.delete(agent)
+        state.verifiedAgents.delete(agent)
+      }
+    }
+  }
+
   const onToolsChange = () => {
+    syncAgentsFromRegistry()
     if (state.busy) return
     if (state.failure) {
+      publish()
+      return
+    }
+    if (state.knownAgents.size === 0) {
       publish()
       return
     }
@@ -643,9 +684,53 @@ export function installGate(ctx, options) {
     publish()
   }
 
+  const onPresetSelected = (sessionId, selectedPreset) => {
+    let agent = null
+    try {
+      const service = ctx.get?.('agents')
+      if (service && typeof service.get === 'function') agent = service.get(sessionId) ?? null
+      if (agent === null && service && typeof service.list === 'function') {
+        agent = service.list().find((item) => item.id === sessionId) ?? null
+      }
+    } catch { agent = null }
+    if (agent === null) return
+    if (selectedPreset !== presetId) {
+      if (state.knownAgents.delete(agent)) {
+        state.verifiedAgents.delete(agent)
+        publish()
+      }
+      return
+    }
+    state.knownAgents.add(agent)
+    if (state.busy) {
+      publish()
+      return
+    }
+    if (state.failure) {
+      publish()
+      throw new Error(`${gate}: ${state.failure}；已按 fail-closed 阻断该 Agent`)
+    }
+    state.busy = true
+    let result
+    try {
+      result = verifyCurrent(true)
+    } catch (error) {
+      if (!state.failure) state.failure = `Agent 预设切换验证异常：${messageOf(error)}`
+      state.busy = false
+      publish()
+      throw new Error(`${gate}: ${state.failure}`, { cause: error })
+    }
+    state.busy = false
+    publish()
+    if (result === 'failed') {
+      throw new Error(`${gate}: ${state.failure ?? '门禁验证失败'}；已按 fail-closed 阻断该 Agent`)
+    }
+  }
+
   const offCreated = ctx.on('agent/created', onAgentCreated)
   const offDisposed = ctx.on('agent/disposed', onAgentDisposed)
   const offChange = ctx.on('tools/change', onToolsChange, { global: true })
+  const offSelected = ctx.on('agent-preset/selected', onPresetSelected, { global: true })
 
   publish()
 
@@ -653,13 +738,14 @@ export function installGate(ctx, options) {
     try { if (typeof offCreated === 'function') offCreated() } catch { /* ignore */ }
     try { if (typeof offDisposed === 'function') offDisposed() } catch { /* ignore */ }
     try { if (typeof offChange === 'function') offChange() } catch { /* ignore */ }
+    try { if (typeof offSelected === 'function') offSelected() } catch { /* ignore */ }
     try { removeGuard() } catch { /* cleanup best-effort */ }
     try { removeRestricts() } catch { /* cleanup best-effort */ }
   }
 }
 
 export function apply(ctx) {
-  ctx.effect(() => installGate(ctx, { gate: 'rea-tool-guard', primary: 'guard' }))
+  ctx.effect(() => installGate(ctx, { gate: 'rea-tool-guard', primary: 'guard', presetId: 'rea-reverse' }))
 }
 
 export default { name, inject, apply }

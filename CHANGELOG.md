@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.2 — 2026-12-27
+
+### 修复
+
+- **修复新会话「默认预设 → 选择逆向分析模式」后门禁一直 `pending`**：DSH 新建会话时先以默认 `cordis` 预设创建 Agent 并触发 `agent/created`；随后在 UI 选择 `rea-reverse` 只触发 `agent-preset/selected` 并重绑 Agent scope（`recompose` 同时发出 `tools/change`），**不会重发 `agent/created`**。1.6.1 只在作用域内 `agent/created` 时把 Agent 加入 `knownAgents`，因此新会话重绑流程下门禁永远停在 `pending`（1.6.1 真实会话已复现，会话日志确认 `session` header 为 `agentPreset:"cordis"`，之后只有 `agent-preset/selected`）。
+- **预设重绑发现/清理**：`installGate` 新增可选 `presetId`（guard 声明 `rea-reverse`，policy 声明 `rea-reverse-worker`）。
+  - `agent-preset/selected`（global 监听 `(sessionId, agentPreset)`）：按 sessionId 取 live Agent；切入本预设即加入已知集合并立即验证，失败按 fail-closed 抛错；切出预设即从已知/已验证集合移除并重新发布状态。
+  - `tools/change`（global）：先通过 `agents.list()` + `agentPresets.composedPreset(agent.ctx)` 同步 live Agent 的预设归属（composed 为本预设则加入并验证；已切出则移除），再执行原有复验/补 deny 逻辑。
+  - 作用域内 `agent/created` 的验证与 `agent/disposed` 清理保持不变。
+- **测试补强**：真实 DSH 服务集成测试新增 2 项（共 12 项），分别覆盖 guard 与 policy 的真实新会话流程（先默认预设创建 Agent → 重绑到目标预设，只有 `tools/change` / `agent-preset/selected`，无新 `agent/created`），验证发现、验证、切出清理与再次切入恢复；同时断言重绑前后 `checkGuards` / `getAll(agent)` / 派发调用的真实行为。插件单元测试新增 2 项（共 43 项）；`rea-workbench/test/fake-host.mjs` 增加可选 `agents` / `agentPresets` 服务模型（仍只覆盖本包状态机，真实作用域链由集成测试验证）。
+- 清理临时诊断 bundle 与调试日志；发布包不含任何调试代码。
+
+### 验证
+
+- host 27/27、client 14/14、preset 12/12、插件单元测试 43/43、真实 DSH 服务集成测试 12/12（DSH 0.4.0-rc.1）。
+- 1.6.2 的重绑路径由加载真实 `cordis` / `dsh-scope` / `dsh-tools` 的服务集成测试验证；由于本机 DSH 进程内存在活跃 Agent 且 Node ESM 模块缓存不会自动刷新，需完整重启后在真实新会话中复核 `status.gates` 从 `pending` 变为 `ok`。
+
 ## 1.6.1 — 2026-12-27
 
 ### 安全 / 修复

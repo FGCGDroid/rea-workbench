@@ -28,6 +28,9 @@ export function makeGateHost(options = {}) {
   const listeners = new Map()
   const disposers = []
   const agents = new Set()
+  // 可选的 agents/agentPresets 服务模型，仅用于覆盖“预设重绑后按注册表发现/清理”分支。
+  // 真实作用域链是否到达预设由 tests/real-dsh-gates.mjs 验证。
+  const registry = options.withRegistry ? { byId: new Map(), ctxPreset: new Map() } : null
 
   const visibleNames = (scope) => {
     const names = new Set(registrations)
@@ -103,8 +106,8 @@ export function makeGateHost(options = {}) {
     }
   }
 
-  const emit = (event, payload) => {
-    for (const entry of [...(listeners.get(event) ?? [])]) entry.handler(payload)
+  const emit = (event, ...args) => {
+    for (const entry of [...(listeners.get(event) ?? [])]) entry.handler(...args)
   }
 
   const ctx = {
@@ -116,6 +119,20 @@ export function makeGateHost(options = {}) {
     logger: { info() {}, warn() {}, error() {} },
     on,
     tools: options.noTools ? undefined : tools,
+    ...(registry ? {
+      get(name) {
+        if (name === 'agents') {
+          return {
+            get: (id) => registry.byId.get(id) ?? null,
+            list: () => [...registry.byId.values()],
+          }
+        }
+        if (name === 'agentPresets') {
+          return { composedPreset: (agentCtx) => registry.ctxPreset.get(agentCtx) }
+        }
+        return undefined
+      },
+    } : {}),
   }
 
   return {
@@ -123,11 +140,25 @@ export function makeGateHost(options = {}) {
     tools,
     guards: guardEntries,
     restrictions: restrictEntries,
-    createAgent(id = 'agent') {
-      const agent = { id }
+    createAgent(id = 'agent', options = {}) {
+      const agent = { id, ctx: {} }
       agents.add(agent)
+      if (registry) {
+        registry.byId.set(id, agent)
+        registry.ctxPreset.set(agent.ctx, options.composed ?? 'rea-reverse')
+      }
       return agent
     },
+    setComposed(agent, preset) {
+      if (!registry) throw new Error('fake-host: withRegistry is required')
+      registry.ctxPreset.set(agent.ctx, preset)
+    },
+    selectPreset(agent, preset) {
+      if (!registry) throw new Error('fake-host: withRegistry is required')
+      registry.ctxPreset.set(agent.ctx, preset)
+      emit('agent-preset/selected', agent.id, preset)
+    },
+    emitToolsChange() { emit('tools/change') },
     announce(agent) { emit('agent/created', { agent }) },
     disposeAgent(agent) {
       agents.delete(agent)

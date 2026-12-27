@@ -242,3 +242,34 @@ test('清理：卸载后 guard/listener 被撤销，后续 Agent 事件不再改
   host.announce(host.createAgent('a2'))
   assert.equal(host.gateStatus('rea-tool-guard'), last, '卸载后事件不应再被处理')
 })
+
+test('预设重绑：无新的 agent/created，仅 tools/change 发现 registry 中本预设 Agent → ok；切出清理、再切入恢复', () => {
+  const host = makeGateHost({ withRegistry: true })
+  try {
+    apply(host.ctx)
+    assert.equal(host.gateStatus('rea-tool-guard').status, 'pending')
+
+    const agent = host.createAgent('rebind-guard', { composed: 'rea-reverse' })
+    // 不调用 announce：模拟新会话默认预设先创建 Agent，随后选择 rea-reverse 只重绑 scope
+    host.emitToolsChange()
+    const after = host.gateStatus('rea-tool-guard')
+    assert.equal(after.status, 'ok', JSON.stringify(after))
+    assert.equal(after.mode, 'guard')
+    assert.ok(host.tools.checkGuards({ name: 'mcp__rea__set_comment', agent }), '重绑后的 Agent 应被 guard 覆盖')
+
+    // 切出预设：只有 tools/change（registry 同步）也要清理
+    host.setComposed(agent, 'cordis')
+    host.emitToolsChange()
+    assert.equal(host.gateStatus('rea-tool-guard').status, 'pending')
+
+    // 切回：仅 agent-preset/selected 事件（无 agent/created）也要重新发现并验证
+    host.selectPreset(agent, 'rea-reverse')
+    assert.equal(host.gateStatus('rea-tool-guard').status, 'ok')
+
+    // 切出：agent-preset/selected 事件也要清理
+    host.selectPreset(agent, 'cordis')
+    assert.equal(host.gateStatus('rea-tool-guard').status, 'pending')
+  } finally {
+    host.cleanup()
+  }
+})
