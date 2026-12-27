@@ -5,7 +5,7 @@
 <br /><br />
 
 <img src="https://img.shields.io/badge/mode-rea--reverse-0ea5e9?style=flat-square" alt="mode" />
-<img src="https://img.shields.io/badge/version-1.5.1-0ea5e9?style=flat-square" alt="version" />
+<img src="https://img.shields.io/badge/version-1.6.0-0ea5e9?style=flat-square" alt="version" />
 <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="license" />
 <img src="https://img.shields.io/badge/DSH-0.2.x-8b5cf6?style=flat-square" alt="DSH" />
 <img src="https://img.shields.io/badge/skills-20-f59e0b?style=flat-square" alt="skills" />
@@ -160,6 +160,8 @@ flowchart LR
 - 叶子执行角色预设挂 `rea-tool-policy`：优先按完整公共名清单提前 `restrict`，不依赖预设加载时 `getAll()` 是否能看到继承工具；旧版拒绝未注册名字时回退到已注册门禁集合。
 - `callRea` 中央门禁与界面 `invokeTool` 共用同一套能力判定，内部调用也不能绕过。
 - **挂载失败不静默放行**：guard 失败降级 `restrict`（写/系统工具对模型不可见）；policy 的 `restrict` 失败降级 guard；两层都失败则阻断预设（fail-closed）。
+- **启动前验证与回滚**：guard 用 `checkGuards` 逐个探测预期写/系统工具，policy 用 `getAll` 确认写/系统工具已从可见清单消失；验证失败先撤销已挂载层，再进入下一级；部分挂载无法撤销时直接阻断。
+- **失败状态可见**：`rea_workbench status` / `readiness` 返回 `gates`，工作台顶部横幅显示哪个门禁失败/降级及原因；状态保存在 `$DSH_HOME/rea-workbench/gate-status.json`。
 - 发布源使用强约束上传版预设，工作台/门禁行随包分发。
 
 ### 函数页：一次拿全

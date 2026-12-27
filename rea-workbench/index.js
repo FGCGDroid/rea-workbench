@@ -97,6 +97,7 @@ import {
   WRITE_PATTERN,
   WRITE_TOOLS,
 } from './tool-policy.js'
+import { getGateStatuses } from './gate-status.js'
 
 const CATEGORY_ORDER = ['target', 'function', 'string', 'graph', 'annotate', 'platform', 'runtime', 'device', 'web', 'evidence', 'other']
 
@@ -2369,6 +2370,7 @@ async function handle(ctx, state, request, caller = 'ui') {
       status: state.session,
       target: state.target,
       creative: currentCreative(state),
+      gates: getGateStatuses(),
       capabilities: Array.isArray(session.data?.capabilities) ? session.data.capabilities.map((item) => ({ id: item.provider?.id, name: item.provider?.name, version: item.provider?.version ?? null })) : [],
     }
   }
@@ -2427,6 +2429,7 @@ async function handle(ctx, state, request, caller = 'ui') {
         session,
         sessionError,
         toolAvailability: availability,
+        gates: getGateStatuses(),
         notes,
       }
     }
@@ -2492,6 +2495,7 @@ async function handle(ctx, state, request, caller = 'ui') {
         unavailableTotal: unavailable.length,
       },
       sessionError,
+      gates: getGateStatuses(),
       notes,
     }
   }

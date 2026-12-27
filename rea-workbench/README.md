@@ -15,6 +15,8 @@
 - 主模式预设挂 `rea-tool-guard`：模型顶层直呼写/系统原生工具会被拒绝，错误原因带 `[REA_TOOL_GATED]`；经 `rea_workbench` 的授权/确认通路发起的嵌套调用放行。
 - 叶子执行角色预设挂 `rea-tool-policy`：优先按完整公共名清单 `mcp__rea__*` 提前 `restrict`，不依赖预设加载时 `getAll()` 是否能看到继承工具；旧版 DSH 拒绝未注册名字时退回已注册门禁集合。
 - **fail-closed**：guard 挂载失败时降级到 `restrict`（写/系统工具对模型不可见，工作台内部写通路也会被禁用）；policy 的 `restrict` 失败时降级到 guard；guard 与 restrict 都不可用时抛错阻断预设，不再静默放行。
+- **启动前验证**：guard 用 `checkGuards` 探测预期写/系统工具，policy 用 `getAll` 验证写/系统工具已不可见；验证失败先撤销已挂载层，再进入下一级；部分挂载无法撤销时直接阻断。
+- **状态可见**：失败/降级状态通过 `rea_workbench status` / `readiness` 的 `gates` 字段和工作台横幅显示，并写入 `$DSH_HOME/rea-workbench/gate-status.json`。
 - `callRea` 中央能力门禁与界面 `invokeTool` 共用同一套能力/到期/目标前缀判定，内部调用也不能绕过。
 - 实测：真实 `rea-reverse` 会话直呼 `mcp__rea__set_comment` 返回 `[REA_TOOL_GATED]`；只读 `mcp__rea__binary_session` 成功；`rea-reverse-worker` 工具列表不再包含写工具。
 
@@ -127,6 +129,8 @@ node tools/gen-compat.mjs
 > 模式不出现的常见原因：预设里任意一行插件挂载失败，整个预设会从可选列表里消失（DSH 的挂载审计是“全有或全无”）。`rea_workbench action=modes` 会直接给出失败行与原因。
 
 修改 Host 侧 `index.js` 后需要让插件重新加载（例如在插件管理里停用再启用，或重启 Harness）；Client 侧 `client.js` 由 Harness 的客户端模块表按需构建，刷新页面即可看到新界面；`cordis.patch.yml` 里的模式声明需要重装 bundle 或重启 Harness 才会重新组合。
+
+> **升级后请完整重启 Harness 一次。** Node ESM 按 URL 缓存模块，在支持热的 0.4.0-rc.1 环境里仅停用/启用 bundle 只会重新加载入口 `index.js`，`guard.js`、`policy.js`、`tool-policy.js` 等依赖仍可能停留在旧版本。典型表现是预设行报 `never started`（新 policy 导入旧 guard 缺失的导出），或门禁实际仍在跑旧逻辑。完整重启后模块缓存清空，预设会重新挂载；`rea_workbench action=status` 的 `gates` 字段会给出每道门禁的真实状态。
 
 ## 使用
 

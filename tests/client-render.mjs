@@ -66,6 +66,7 @@ function respond(body) {
       target: { path: 'C:/samples/app.exe', sha256: 'a'.repeat(64), format: 'PE', architecture: 'x86_64' },
       creative: { enabled: false, since: null },
       capabilities: [],
+      gates: [{ gate: 'rea-tool-guard', status: 'degraded', mode: 'restrict', reason: 'simulated gate failure' }],
     }
   }
   if (op === 'overview') {
@@ -411,6 +412,8 @@ check('面板首屏是三条任务流，可展开全部高级标签', () => {
     assert.ok(text.includes(word), `缺少任务流 ${word}`)
   }
   assert.ok(text.includes('creative'), '缺少创造模式开关')
+  assert.ok(text.includes('rea-tool-guard'), '门禁失败状态应显示在横幅中')
+  assert.ok(text.includes('simulated gate failure'), '门禁失败原因应可见')
   assert.ok(!text.includes('evidenceTab'), '首屏应隐藏高级标签')
   const toggle = findButtonContaining(tree, 'showAllTabs')
   assert.ok(toggle, '找不到“全部标签”按钮')

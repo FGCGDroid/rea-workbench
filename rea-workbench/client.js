@@ -3353,6 +3353,7 @@ window.__ModuleLoader__.load({
     function Workbench({ t }) {
       const [tab, setTab] = React.useState('overview')
       const [status, setStatus] = React.useState(null)
+      const [gates, setGates] = React.useState([])
       const [target, setTarget] = React.useState(null)
       const [overview, setOverview] = React.useState(null)
       const [path, setPath] = React.useState('')
@@ -3518,6 +3519,7 @@ window.__ModuleLoader__.load({
         run('status', () => api('status')).then((data) => {
           if (!alive) return
           setStatus(data.status)
+          setGates(Array.isArray(data.gates) ? data.gates : [])
           setTarget(data.target)
           if (data.creative) setCreative(data.creative)
           if (data.status?.open) {
@@ -3684,6 +3686,7 @@ window.__ModuleLoader__.load({
         try {
           const data = await run('status', () => api('status'))
           setStatus(data.status)
+          setGates(Array.isArray(data.gates) ? data.gates : [])
           setTarget(data.target)
           if (data.creative) setCreative(data.creative)
           if (data.status?.open && overview === null) {
@@ -3749,6 +3752,7 @@ window.__ModuleLoader__.load({
             : busy
               ? t('loading')
               : ''
+      const gateIssues = gates.filter((gate) => gate && gate.status && gate.status !== 'ok')
 
       return h('div', {
         className: 'rea-root' + (creative.enabled ? ' creative' : ''),
@@ -3806,6 +3810,12 @@ window.__ModuleLoader__.load({
               creative.expiresAt ? new Date(creative.expiresAt).toLocaleTimeString() : null,
             ].filter(Boolean).join(' · ')),
             h('button', { type: 'button', className: 'rea-btn ghost small', onClick: () => { void toggleCreative() } }, t('creativeDisable')))
+          : null,
+        gateIssues.length > 0
+          ? h('div', { className: 'rea-banner' },
+            h(WarningIcon, { size: 14 }),
+            h('span', { className: 'rea-grow' },
+              gateIssues.map((gate) => `${gate.gate}: ${gate.status}${gate.mode ? ` (${gate.mode})` : ''}${gate.reason ? ` — ${gate.reason}` : ''}`).join(' | ')))
           : null,
         h('section', { className: 'rea-targetbar' },
           h('div', { className: 'rea-field rea-grow' },

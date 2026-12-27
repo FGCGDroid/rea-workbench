@@ -1,6 +1,6 @@
 {
   "name": "dsh-rea-workbench",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -41,6 +41,7 @@
     "guard.js",
     "policy.js",
     "tool-policy.js",
+    "gate-status.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",

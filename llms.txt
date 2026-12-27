@@ -24,6 +24,7 @@
 - 主模式 `rea-tool-guard` 拦截模型顶层直呼写/系统原生工具；叶子角色 `rea-tool-policy` 在作用域内 `restrict` 写/系统工具。
 - 门禁匹配真实公共名 `mcp__rea__*`；`policy` 优先用完整公共名清单提前 deny，旧版不接受未注册名字时回退到已注册集合。
 - 挂载失败不再静默放行：guard 失败降级 `restrict`，policy 的 `restrict` 失败降级 guard；两层都失败则阻断预设（fail-closed）。
+- 启动前独立验证覆盖；验证失败先撤销已挂载层再降级，部分挂载无法撤销时阻断；失败/降级状态通过 `status.gates` 和工作台横幅可见。
 - 创造模式只能由用户在界面开启；模型不能代开或代填授权声明。
 
 ## 技能
@@ -43,7 +44,7 @@
 git clone https://github.com/FGCGDroid/rea-workbench.git
 ```
 
-在 DSH profile 中安装 `rea-workbench/` bundle，重启后在新建会话选择「逆向分析模式」。
+在 DSH profile 中安装 `rea-workbench/` bundle，**完整重启 Harness 一次**（刷新 Node ESM 模块缓存）后在新建会话选择「逆向分析模式」。仅停用/启用 bundle 不会刷新已缓存的依赖模块。
 
 ## 边界
 

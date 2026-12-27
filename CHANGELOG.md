@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.0 — 2026-12-27
+
+### 安全
+
+- **启动前独立验证**：guard 用真实 `checkGuards` 逐个探测预期写/系统工具（含新增 MCP 工具），policy 用 `getAll` 确认写/系统工具已从可见清单消失；不再只看 API 返回值。
+- **事务式回滚**：一级门禁挂载成功但验证失败时先调用 disposer 撤销，再进入下一级；无法撤销或已部分生效时直接阻断预设（fail-closed），避免残留权限状态。
+- **失败状态可见**：门禁状态写入 `$DSH_HOME/rea-workbench/gate-status.json`，并通过 `rea_workbench status` / `readiness` 的 `gates` 字段和工作台顶部横幅显示失败门禁、模式和原因。
+- **回归覆盖**：guard 失败、restrict 失败、两者都失败、独立验证失败、撤销失败、guard/restrict 部分挂载、ctx.tools 缺失。
+- **避免误伤内置工具**：已注册工具只对 `mcp__rea__*` 公共名和固定写/系统清单生效，不再把 REA 的裸名前缀模式套到其它插件/DSH 内置工具上（修复 `load_workspace_dependencies` 被 `^load_` 误拦）；同时新增 REA 工具（如 `capture_web_screenshot`）仍会按前缀规则自动纳入门禁。
+
+### 验证
+
+- host 27/27、client 14/14、preset 12/12、插件单元测试 47/47。
+
 ## 1.5.1 — 2026-12-27
 
 ### 安全

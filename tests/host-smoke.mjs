@@ -9,6 +9,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { apply } from '../rea-workbench/index.js'
+import { setGateStatus } from '../rea-workbench/gate-status.js'
 
 // 授权声明写到 $DSH_HOME，用工作区内临时 home，避免污染真实 profile。
 const authHome = join(process.cwd(), '.tmp-auth-home')
@@ -191,6 +192,22 @@ check('status 汇报创造模式状态', async () => {
   assert.equal(json.creative.enabled, true)
   assert.deepEqual(json.creative.capabilities, ['write'])
   assert.ok(Number.isFinite(Date.parse(json.creative.expiresAt)), '应带自动到期时间')
+})
+
+check('status 暴露门禁失败状态，用户可见', async () => {
+  setGateStatus('rea-tool-guard', {
+    status: 'failed',
+    mode: 'blocked',
+    reason: 'simulated gate failure',
+  })
+  const { json } = await post({ op: 'status' })
+  assert.equal(json.ok, true, json.error)
+  assert.ok(Array.isArray(json.gates), 'status 应包含 gate 状态数组')
+  const gate = json.gates.find((item) => item.gate === 'rea-tool-guard')
+  assert.ok(gate, '应能读到失败的门禁')
+  assert.equal(gate.status, 'failed')
+  assert.equal(gate.mode, 'blocked')
+  assert.match(gate.reason, /simulated gate failure/)
 })
 
 check('能力最小权限：write 授权不包含 system', async () => {

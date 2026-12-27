@@ -59,6 +59,33 @@ export function bareToolName(name) {
     : name
 }
 
+/** 把裸名转成注册表里的公共名；已经是公共名则原样返回。 */
+export function publicToolName(name) {
+  if (typeof name !== 'string' || name === '') return name
+  return name.startsWith(REA_TOOL_PREFIX) ? name : `${REA_TOOL_PREFIX}${name}`
+}
+
+/** 读取 ctx.tools 当前可见的工具名；读不到时抛错，由调用方决定如何 fail-closed。 */
+export function readRegisteredToolNames(tools) {
+  const definitions = typeof tools?.getAll === 'function'
+    ? tools.getAll()
+    : (typeof tools?.definitions === 'function' ? tools.definitions() : [])
+  return [...new Set((Array.isArray(definitions) ? definitions : [])
+    .map((definition) => definition?.name)
+    .filter((name) => typeof name === 'string' && name !== ''))]
+}
+
+/**
+ * 门禁 deny 清单：固定写/系统清单 → 公共名，再叠加当前已注册且命中规则的
+ * 写/系统工具（可发现新增 MCP 工具）。清理类由 isGatedTool 排除。
+ */
+export function gatedDenyList(registered = []) {
+  return [...new Set([
+    ...GATED_TOOL_NAMES.map(publicToolName),
+    ...(Array.isArray(registered) ? registered : []).filter(isGatedRegisteredTool),
+  ])].sort()
+}
+
 /** 给 `ctx.tools.restrict({ deny })` 用的裸工具名扁平数组（去重 + 排序，便于 diff 与断言） */
 export const GATED_TOOL_NAMES = Object.freeze(
   [...new Set([...WRITE_TOOLS, ...SYSTEM_TOOLS])].sort(),
@@ -74,4 +101,19 @@ export function isGatedTool(name) {
   if (bare === '') return false
   if (CLEANUP_TOOLS.has(bare)) return false
   return WRITE_TOOLS.has(bare) || SYSTEM_TOOLS.has(bare) || WRITE_PATTERN.test(bare) || SYSTEM_PATTERN.test(bare)
+}
+
+/**
+ * 已注册工具（真实注册表里的公共名）是否属于门禁范围。
+ *
+ * 与 isGatedTool 的区别：注册表里混有 DSH 内置工具、其它插件工具，
+ * 不能把 REA 的裸名前缀模式套到它们头上（例如 DSH 内置只读工具
+ * `load_workspace_dependencies` 会被 `^load_` 误伤）。因此：
+ *   - `mcp__rea__*` 公共名按完整规则判定（覆盖新增 REA 工具）；
+ *   - 其它名称只认固定写/系统清单里的裸名（兼容旧注册表与测试）。
+ */
+export function isGatedRegisteredTool(name) {
+  if (typeof name !== 'string' || name === '') return false
+  if (name.startsWith(REA_TOOL_PREFIX)) return isGatedTool(name)
+  return WRITE_TOOLS.has(name) || SYSTEM_TOOLS.has(name)
 }

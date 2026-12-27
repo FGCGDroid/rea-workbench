@@ -10,9 +10,18 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { DENIAL_CODE, apply, decide, inject, name } from '../guard.js'
 import { GATED_TOOL_NAMES } from '../tool-policy.js'
+
+const gateHome = mkdtempSync(join(tmpdir(), 'rea-guard-test-'))
+process.env.DSH_HOME = gateHome
+process.on('exit', () => {
+  try { rmSync(gateHome, { recursive: true, force: true }) } catch { /* ignore */ }
+})
 
 const makeHost = (options = {}) => {
   const guards = []
@@ -23,8 +32,10 @@ const makeHost = (options = {}) => {
     { name: 'mcp__rea__set_comment' },
     { name: 'mcp__rea__read_bytes' },
     { name: 'mcp__rea__close_binary' },
+    { name: 'load_workspace_dependencies' },
   ]
   const known = new Set(definitions.map((definition) => definition.name))
+  const visible = new Set(known)
   const ctx = {
     effect(fn) {
       const disposer = fn()
@@ -39,12 +50,23 @@ const makeHost = (options = {}) => {
     tools: options.noTools
       ? undefined
       : {
-        getAll() { return definitions },
-        definitions() { return definitions },
+        getAll() { return [...visible].map((toolName) => ({ name: toolName })) },
+        definitions() { return [...visible].map((toolName) => ({ name: toolName })) },
+        checkGuards(execution) {
+          if (options.checkGuardsThrows) throw new Error('checkGuards unavailable')
+          if (options.guardIneffective) return undefined
+          for (const guard of guards) {
+            const denial = guard(execution)
+            if (denial) return denial
+          }
+          return undefined
+        },
         guard(guard) {
           if (options.guardThrows) throw new Error('guard unavailable')
           guards.push(guard)
+          if (options.guardThrowsAfterRegister) throw new Error('guard partial mount')
           return () => {
+            if (options.guardDisposeThrows) throw new Error('guard dispose failed')
             const index = guards.indexOf(guard)
             if (index !== -1) guards.splice(index, 1)
           }
@@ -54,10 +76,22 @@ const makeHost = (options = {}) => {
           if (options.rejectUnknown && filter.deny.some((name) => !known.has(name))) {
             throw new Error('unknown tool in deny')
           }
+          if (options.restrictPartial) {
+            const hit = filter.deny.find((name) => visible.has(name))
+            if (hit) visible.delete(hit)
+            throw new Error('restrict partial mount')
+          }
           restricted.push(filter)
+          if (!options.restrictIneffective) {
+            for (const name of filter.deny) visible.delete(name)
+          }
           return () => {
+            if (options.restrictDisposeThrows) throw new Error('restrict dispose failed')
             const index = restricted.indexOf(filter)
             if (index !== -1) restricted.splice(index, 1)
+            if (!options.restrictIneffective) {
+              for (const name of filter.deny) visible.add(name)
+            }
           }
         },
       },
@@ -169,6 +203,7 @@ test('apply：guard 挂载失败时降级到 restrict，写/系统工具不可�
   assert.ok(deny.includes('mcp__rea__install_adb_package'))
   assert.equal(deny.includes('mcp__rea__read_bytes'), false, '只读工具不应被误伤')
   assert.equal(deny.includes('mcp__rea__close_binary'), false, '清理工具不应被误伤')
+  assert.equal(deny.includes('load_workspace_dependencies'), false, 'DSH 内置工具不应被 REA 模式误伤')
   const warned = host.logs.filter(([level]) => level === 'warn')
   assert.equal(warned.length, 1)
   assert.match(String(warned[0][1]), /降级为 restrict/)
@@ -187,6 +222,44 @@ test('apply：旧版 restrict 拒绝未知名字时，退回已注册门禁集�
 test('apply：guard 与 restrict 都失败时阻断预设（fail-closed）', () => {
   const host = makeHost({ guardThrows: true, restrictThrows: true })
   assert.throws(() => apply(host.ctx), /fail-closed/, '不能静默放行')
+})
+
+test('apply：guard 挂载成功但独立验证失败 → 撤销后降级 restrict', () => {
+  const host = makeHost({ guardIneffective: true })
+  assert.doesNotThrow(() => apply(host.ctx))
+  assert.equal(host.guards.length, 0, '验证失败后 guard 必须被撤销')
+  assert.equal(host.restricted.length, 1, '应降级到 restrict')
+  assert.equal(host.restricted[0].deny.includes('mcp__rea__set_comment'), true)
+})
+
+test('apply：guard 验证失败且撤销失败 → 阻断，不进入 restrict', () => {
+  const host = makeHost({ guardIneffective: true, guardDisposeThrows: true })
+  assert.throws(() => apply(host.ctx), /fail-closed/)
+  assert.equal(host.restricted.length, 0, '不能带着未撤销的 guard 进入下一级')
+})
+
+test('apply：guard 只挂载了一部分就抛错 → 阻断，不进入 restrict', () => {
+  const host = makeHost({ guardThrowsAfterRegister: true })
+  assert.throws(() => apply(host.ctx), /fail-closed/)
+  assert.equal(host.restricted.length, 0)
+  assert.equal(host.guards.length, 1, '模拟残留 guard')
+  assert.equal(
+    host.guards[0]({ name: 'mcp__rea__set_comment' }),
+    undefined,
+    '没有 disposer 时残留 guard 必须被中和，不能在下一级继续生效',
+  )
+})
+
+test('apply：restrict 回退只生效一部分后抛错 → 阻断，不留残留状态', () => {
+  const host = makeHost({ guardThrows: true, restrictPartial: true })
+  assert.throws(() => apply(host.ctx), /fail-closed/)
+  assert.equal(host.restricted.length, 0, '部分 restrict 不应被记为成功')
+})
+
+test('apply：restrict 回退验证失败 → 撤销 restrict 并阻断预设', () => {
+  const host = makeHost({ guardThrows: true, restrictIneffective: true })
+  assert.throws(() => apply(host.ctx), /fail-closed/)
+  assert.equal(host.restricted.length, 0, '验证失败的 restrict 必须被撤销')
 })
 
 test('apply：ctx.tools 缺失时阻断预设（fail-closed）', () => {

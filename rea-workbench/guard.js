@@ -1,32 +1,16 @@
 /**
- * 主预设作用域内的门禁：**用 `guard` 而不是 `restrict`**（ADR-0008）。
- *
- * 为什么这是主会话唯一可行解：
- *
- *   · `restrict` 会改变 `ctx.tools.get()` 的可见性（"a restricted-away global reads as
- *     absent"）。而 `rea_workbench` 内部就是用 `ctx.tools.get()` 解析工具再
- *     `definition.execute()` —— 一旦收敛，多路复用器自己也拿不到写工具，
- *     合法的"经工具体验门禁后写"通道被一起掐断。这就是 ADR-0006 当初的困境。
- *
- *   · `guard` 挂在**注册表分发路径**上（`checkGuards` 在派发前调用），
- *     而 `rea_workbench` 是**直接**拿 definition 调 `execute()`，根本不经过派发。
- *     于是可以用 guard 拒绝"模型直呼写工具"，同时完全不影响工具体内部调用。
- *
- * 判定依据来自 `ToolExecution` 契约：
- *   - `name`   被调用的工具名
- *   - `parent` 嵌套令牌；**存在即表示这次调用是某个工具内部发起的**
- *
- * 所以规则是：**顶层（模型直呼）门禁工具 → 拒绝；嵌套（工具内部）→ 放行。**
- * 这条规则对未来友好：即使哪天 `rea_workbench` 改成走注册表派发，
- * 它的内部调用带 `parent`，依然不会被自己拦下。
- *
- * 与 ADR-0007 的关系：
- *   ADR-0007 §5.1 曾把"直连 MCP 服务分发"当作长期正解。**这个正解不存在**——
- *   平台的 `mcpManager` 只有 `list / register / watch / restart / probe`，
- *   没有 callTool 之类的直调接口，MCP 工具就是注册表工具。见 ADR-0008。
+ * 主预设作用域内的门禁：用 `guard` 做顶层直呼拦截（ADR-0008）。
+ * guard 不可用时降级到 `restrict`（写/系统工具对模型不可见），
+ * 但必须先验证实际覆盖；验证/回滚失败直接阻断预设（fail-closed）。
  */
 
-import { GATED_TOOL_NAMES, REA_TOOL_PREFIX, isGatedTool } from './tool-policy.js'
+import {
+  gatedDenyList,
+  isGatedRegisteredTool,
+  isGatedTool,
+  readRegisteredToolNames,
+} from './tool-policy.js'
+import { setGateStatus } from './gate-status.js'
 
 export const name = 'rea-tool-guard'
 
@@ -35,60 +19,221 @@ export const inject = ['tools']
 
 export const DENIAL_CODE = 'REA_TOOL_GATED'
 
-function publicGatedNames() {
-  return GATED_TOOL_NAMES.map((name) => (
-    name.startsWith(REA_TOOL_PREFIX) ? name : `${REA_TOOL_PREFIX}${name}`
-  )).sort()
+function messageOf(error) {
+  return error && error.message ? error.message : String(error)
+}
+
+function isOurDenial(denial) {
+  return denial?.info?.code === DENIAL_CODE
+    || String(denial?.reason ?? '').includes(`[${DENIAL_CODE}]`)
+}
+
+function probeExecution(name) {
+  return {
+    name,
+    callId: 'rea-gate-probe',
+    rootCallId: 'rea-gate-probe',
+    arguments: {},
+    signal: new AbortController().signal,
+  }
+}
+
+function expectedFor(ctx) {
+  try {
+    return gatedDenyList(readRegisteredToolNames(ctx.tools))
+  } catch {
+    // 注册表读不到时仍按固定清单验证；新增工具会在调用时由 decide 的前缀规则覆盖。
+    return gatedDenyList()
+  }
+}
+
+/** 独立验证：对每个预期写/系统工具调用真实 checkGuards，不能只看 API 返回值。 */
+export function verifyGuardCoverage(ctx, expected = expectedFor(ctx)) {
+  if (typeof ctx.tools?.checkGuards !== 'function') {
+    return { ok: false, reason: 'ctx.tools.checkGuards 不可用，无法验证 guard 是否生效' }
+  }
+  for (const toolName of expected) {
+    try {
+      const denial = ctx.tools.checkGuards(probeExecution(toolName))
+      if (!isOurDenial(denial)) {
+        return { ok: false, reason: `guard 未覆盖 ${toolName}` }
+      }
+    } catch (error) {
+      return { ok: false, reason: `checkGuards(${toolName}) 失败：${messageOf(error)}` }
+    }
+  }
+  return { ok: true, checked: expected.length }
 }
 
 /**
- * guard 挂载失败时的 fail-closed 回退：把写/系统工具从作用域里直接藏掉。
- * 代价是 rea_workbench 自己的写通路也会被禁，但读写安全边界优先。
- * 如果连 restrict 也不可用，抛错让预设挂载失败，而不是静默放行。
+ * 挂载 guard 并独立验证覆盖。挂载调用抛错时先探测是否残留了本 guard：
+ * 若有残留则中和（active=false）并标记 partial；调用方不得在 partial 时进入下一级。
  */
-function restrictFallback(ctx) {
-  const tools = ctx.tools
-  const attempt = (deny) => {
-    if (typeof tools.restrict !== 'function') {
-      return { error: new Error('ctx.tools.restrict 不可用') }
-    }
-    try {
-      return { dispose: tools.restrict({ deny }) }
-    } catch (error) {
-      return { error }
+export function mountGuardLayer(ctx) {
+  if (!ctx.tools) {
+    return { ok: false, stage: 'mount', error: new Error('ctx.tools 缺失'), partial: true, rollbackFailed: false, expected: [] }
+  }
+  const expected = expectedFor(ctx)
+  if (typeof ctx.tools.guard !== 'function') {
+    return {
+      ok: false, stage: 'mount', error: new Error('ctx.tools.guard 不可用'),
+      partial: false, rollbackFailed: false, expected,
     }
   }
 
-  let result = attempt(publicGatedNames())
-  if (result.error) {
-    try {
-      const definitions = typeof tools.getAll === 'function'
-        ? tools.getAll()
-        : (typeof tools.definitions === 'function' ? tools.definitions() : [])
-      const names = [...new Set((Array.isArray(definitions) ? definitions : [])
-        .map((definition) => definition?.name)
-        .filter((toolName) => typeof toolName === 'string' && toolName !== ''))]
-      const filtered = names.filter(isGatedTool).sort()
-      if (filtered.length > 0) {
-        const fallback = attempt(filtered)
-        if (!fallback.error) {
-          ctx.logger?.warn?.('rea-tool-guard: 完整 deny 被拒绝，降级到已注册门禁集合', result.error)
-          return fallback.dispose
-        }
-        result = fallback
+  let active = true
+  const installed = (execution) => (active ? decide(execution) : undefined)
+  const probe = expected[0] ?? 'mcp__rea__set_comment'
+  let dispose
+  try {
+    dispose = ctx.tools.guard(installed)
+  } catch (error) {
+    // 无法拿到 disposer：检查是否已经留下本 guard；有残留就中和并标记 partial。
+    let partial = true
+    if (typeof ctx.tools.checkGuards === 'function') {
+      try {
+        partial = isOurDenial(ctx.tools.checkGuards(probeExecution(probe)))
+      } catch {
+        partial = true
       }
-    } catch {
-      /* 保留原始 restrict 错误，继续 fail-closed */
+    }
+    active = false
+    return {
+      ok: false, stage: 'mount', error, partial, rollbackFailed: partial,
+      residualNeutralized: partial, expected,
+    }
+  }
+
+  if (typeof dispose !== 'function') {
+    active = false
+    return {
+      ok: false, stage: 'mount', error: new Error('ctx.tools.guard 未返回 disposer'),
+      partial: true, rollbackFailed: true, residualNeutralized: true, expected,
+    }
+  }
+
+  const verified = verifyGuardCoverage(ctx, expected)
+  if (!verified.ok) {
+    active = false
+    let rollbackError = null
+    try {
+      dispose()
+    } catch (error) {
+      rollbackError = error
+    }
+    return {
+      ok: false, stage: 'verify', error: new Error(verified.reason),
+      partial: false, rollbackFailed: Boolean(rollbackError), rollbackError, expected,
+    }
+  }
+
+  return { ok: true, dispose, expected, checked: verified.checked }
+}
+
+function verifyRestrictCoverage(ctx, beforeGated) {
+  if (!beforeGated || beforeGated.length === 0) {
+    return { ok: false, reason: '没有已注册的写/系统工具可用于独立验证 restrict' }
+  }
+  let after
+  try {
+    after = readRegisteredToolNames(ctx.tools)
+  } catch (error) {
+    return { ok: false, reason: `restrict 后读取工具清单失败：${messageOf(error)}` }
+  }
+  const remaining = after.filter(isGatedRegisteredTool).sort()
+  if (remaining.length > 0) {
+    return { ok: false, reason: `restrict 后仍可见写/系统工具：${remaining.slice(0, 8).join(', ')}` }
+  }
+  return { ok: true, checked: beforeGated.length }
+}
+
+/**
+ * 挂载 restrict（先完整公共名，旧版拒绝未知名字时回退已注册集合），
+ * 然后用真实的 getAll 验证写/系统工具确实不可见。
+ * 验证失败先 dispose 再返回；抛错时探测是否部分生效，部分生效直接标记 partial。
+ */
+export function mountRestrictLayer(ctx) {
+  if (!ctx.tools) {
+    return {
+      ok: false, stage: 'mount', error: new Error('ctx.tools 缺失'),
+      partial: true, rollbackFailed: false,
+    }
+  }
+  if (typeof ctx.tools.restrict !== 'function') {
+    return {
+      ok: false, stage: 'mount', error: new Error('ctx.tools.restrict 不可用'),
+      partial: false, rollbackFailed: false,
+    }
+  }
+
+  let before = null
+  try {
+    before = readRegisteredToolNames(ctx.tools)
+  } catch {
+    before = null
+  }
+  const beforeGated = before === null ? [] : before.filter(isGatedRegisteredTool).sort()
+  const fullDeny = gatedDenyList(before ?? [])
+
+  const attempt = (deny) => {
+    try {
+      return { dispose: ctx.tools.restrict({ deny }) }
+    } catch (error) {
+      let partial = before === null
+      if (before !== null) {
+        try {
+          const after = readRegisteredToolNames(ctx.tools).filter(isGatedRegisteredTool)
+          partial = after.length < beforeGated.length
+            || beforeGated.some((name) => !after.includes(name))
+        } catch {
+          partial = true
+        }
+      }
+      return { error, partial }
+    }
+  }
+
+  let result = attempt(fullDeny)
+  let usedDeny = fullDeny
+  if (result.error && !result.partial && beforeGated.length > 0) {
+    const fallback = attempt(beforeGated)
+    if (!fallback.error) {
+      ctx.logger?.warn?.('rea-tool-policy: 完整 deny 被拒绝，退回已注册门禁集合', result.error)
+      result = fallback
+      usedDeny = beforeGated
+    } else if (fallback.partial) {
+      result = fallback
     }
   }
 
   if (result.error) {
-    throw new Error(
-      'rea-tool-guard: guard 挂载失败，且无法降级到 restrict；已按 fail-closed 阻断预设',
-      { cause: result.error },
-    )
+    return {
+      ok: false, stage: 'mount', error: result.error,
+      partial: Boolean(result.partial), rollbackFailed: Boolean(result.partial),
+    }
   }
-  return result.dispose
+  if (typeof result.dispose !== 'function') {
+    return {
+      ok: false, stage: 'mount', error: new Error('ctx.tools.restrict 未返回 disposer'),
+      partial: true, rollbackFailed: true,
+    }
+  }
+
+  const verified = verifyRestrictCoverage(ctx, beforeGated)
+  if (!verified.ok) {
+    let rollbackError = null
+    try {
+      result.dispose()
+    } catch (error) {
+      rollbackError = error
+    }
+    return {
+      ok: false, stage: 'verify', error: new Error(verified.reason),
+      partial: false, rollbackFailed: Boolean(rollbackError), rollbackError,
+    }
+  }
+
+  return { ok: true, dispose: result.dispose, deny: usedDeny, verified: verified.checked }
 }
 
 /**
@@ -105,8 +250,6 @@ export function decide(execution) {
   if (execution?.parent !== undefined) return undefined
 
   return {
-    // 宿主把 reason 作为 `Error: ${reason}` 的纯文本交给模型，并不展示 info；
-    // 因此把错误码同时写进 reason，保证模型与界面都能看到可引用的 REA_TOOL_GATED。
     reason: `[${DENIAL_CODE}] 「${toolName}」是写操作或系统操作，不允许模型直接调用。`
       + '请改用 rea_workbench：先用 action=catalog 查参数，再用 action=invoke 并显式传 confirm:true；'
       + '写/系统动作还需要在界面上开启「创造模式」。',
@@ -117,23 +260,53 @@ export function decide(execution) {
 export function apply(ctx) {
   ctx.effect(() => {
     if (!ctx.tools) {
-      throw new Error('rea-tool-guard: 缺少 ctx.tools，无法挂载门禁；已按 fail-closed 阻断预设')
+      const reason = '缺少 ctx.tools，无法挂载门禁'
+      setGateStatus('rea-tool-guard', { status: 'failed', mode: 'blocked', reason })
+      throw new Error(`rea-tool-guard: ${reason}；已按 fail-closed 阻断预设`)
     }
-    try {
-      const dispose = ctx.tools.guard(decide)
+
+    const guardResult = mountGuardLayer(ctx)
+    if (guardResult.ok) {
+      setGateStatus('rea-tool-guard', { status: 'ok', mode: 'guard', checked: guardResult.checked })
       ctx.logger?.info?.(
-        'rea-tool-guard: 已挂载门禁（顶层直呼 %d 个写/系统类工具被拒；工具内部调用放行）',
-        GATED_TOOL_NAMES.length,
+        'rea-tool-guard: 已挂载门禁并验证覆盖（顶层直呼 %d 个写/系统类工具被拒；工具内部调用放行）',
+        guardResult.checked,
       )
-      return dispose
-    } catch (error) {
-      // 不再静默放行：guard 不可用时退到 restrict；restrict 也不可用就阻断预设。
-      ctx.logger?.warn?.(
-        'rea-tool-guard: guard 挂载失败，降级为 restrict（写/系统工具对模型不可见；fail-closed）',
-        error,
-      )
-      return restrictFallback(ctx)
+      return guardResult.dispose
     }
+
+    const guardError = messageOf(guardResult.error)
+    if (guardResult.partial || guardResult.rollbackFailed) {
+      const reason = `guard 失败且无法安全撤销/中和：${guardError}`
+      setGateStatus('rea-tool-guard', {
+        status: 'failed', mode: 'blocked',
+        reason: guardResult.residualNeutralized ? `${reason}；残留 guard 已中和` : reason,
+      })
+      throw new Error(`rea-tool-guard: ${reason}；已按 fail-closed 阻断预设`, { cause: guardResult.error })
+    }
+
+    ctx.logger?.warn?.(
+      'rea-tool-guard: guard 挂载/验证失败，降级为 restrict（写/系统工具对模型不可见；fail-closed）',
+      guardResult.error,
+    )
+    const restrictResult = mountRestrictLayer(ctx)
+    if (restrictResult.ok) {
+      setGateStatus('rea-tool-guard', {
+        status: 'degraded',
+        mode: 'restrict',
+        reason: `guard 失败：${guardError}；已降级 restrict（写/系统工具隐藏）`,
+        checked: restrictResult.verified,
+      })
+      return restrictResult.dispose
+    }
+
+    const restrictError = messageOf(restrictResult.error)
+    const reason = `guard 失败：${guardError}；restrict 失败：${restrictError}`
+    setGateStatus('rea-tool-guard', { status: 'failed', mode: 'blocked', reason })
+    throw new Error(
+      `rea-tool-guard: guard 与 restrict 均失败；已按 fail-closed 阻断预设：${reason}`,
+      { cause: restrictResult.error },
+    )
   })
 }
 
