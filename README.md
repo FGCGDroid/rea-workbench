@@ -5,10 +5,10 @@
 <br /><br />
 
 <img src="https://img.shields.io/badge/mode-rea--reverse-0ea5e9?style=flat-square" alt="mode" />
-<img src="https://img.shields.io/badge/version-1.4.6-0ea5e9?style=flat-square" alt="version" />
+<img src="https://img.shields.io/badge/version-1.5.0-0ea5e9?style=flat-square" alt="version" />
 <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="license" />
 <img src="https://img.shields.io/badge/DSH-0.2.x-8b5cf6?style=flat-square" alt="DSH" />
-<img src="https://img.shields.io/badge/skills-19-f59e0b?style=flat-square" alt="skills" />
+<img src="https://img.shields.io/badge/skills-20-f59e0b?style=flat-square" alt="skills" />
 <img src="https://img.shields.io/badge/actions-33-64748b?style=flat-square" alt="actions" />
 <a href="https://github.com/FGCGDroid/rea-workbench/actions/workflows/tests.yml"><img src="https://github.com/FGCGDroid/rea-workbench/actions/workflows/tests.yml/badge.svg" alt="tests" /></a>
 
@@ -22,7 +22,7 @@
 <a href="#-五段式逆向流水线">流水线</a> ·
 <a href="#-证据长什么样">证据</a> ·
 <a href="#-工作台">工作台</a> ·
-<a href="#-19-个随包技能">技能</a> ·
+<a href="#-20-个随包技能">技能</a> ·
 <a href="#-快速开始">快速开始</a> ·
 <a href="#-安全边界">边界</a>
 
@@ -139,7 +139,7 @@ flowchart LR
 | **数据** | 内存段、符号表、按地址读字节、十六进制/通配搜索 |
 | **调用图** | 调用图遍历、Mermaid 导出、节点跳转 |
 | **证据** | 证据台账、父证据视图、就绪诊断 |
-| **报告** | 6 种模板、证据附录、Markdown 导出 |
+| **报告** | 7 种模板（含参考实现与取舍）、证据附录、Markdown 导出 |
 | **日志** | 本会话操作记录 |
 
 ### 授权范围：能力 + 目标前缀 + 有效期
@@ -171,6 +171,18 @@ flowchart LR
 - **导出档案**：伪代码 + 汇编 + 调用者/被调用者 + 引用 + 限制
 - **引用跳转**：callers / callees / xrefs 中的地址可直接点开
 
+### 参考实现与借鉴
+
+当参考对象是 DSH 插件、GitHub 仓库或其他用户提供的实现时，使用 `rea-reference-adoption`：
+
+1. **先提许可与来源**：LICENSE / NOTICE / manifest / 依赖 / vendored 代码 / 资产 / commit，只记录事实和不确定项。
+2. **完整逆向参考实现**：源码、DSH 插件配置、ASAR 或二进制走对应证据链；程序内授权/激活机制交给 `rea-license-analysis`。
+3. **与用户目标对比**：能力/架构矩阵 + 许可/来源矩阵，区分行为/接口与代码/资产。
+4. **逐项取舍**：`ADOPT`（直接依赖/采用）、`ADAPT`（改造借鉴）、`REIMPLEMENT`（按规格独立重写）、`REJECT`（不采用）。
+5. **借鉴原则**：先规格/测试再实现，优先依赖而非复制，保留出处/NOTICE/修改记录，不复制许可不兼容的代码和资产。
+
+报告模板选 `reference`，输出许可清单、逆向、对比矩阵、取舍矩阵和借鉴计划。许可证结论是工程记录，不是法律意见。
+
 ## 🎯 REA 能力面
 
 | 层 | 能力 |
@@ -193,10 +205,10 @@ flowchart LR
 | 范围 | 看几个函数 | `coverage` 扫完本地函数 |
 | 错误 | 编造地址/名称 | 工具结果为准，区分 observed/derived/inferred |
 | 文件 | 只读 | 写操作需按能力授权 + 有效期 + 逐次确认 |
-| 交付 | 一段话 | 6 种模板 + 证据台账 + 未解清单 |
+| 交付 | 一段话 | 7 种模板 + 证据台账 + 未解清单 |
 | 目标 | 解释 | **可复核的分析** |
 
-## 🛠 19 个随包技能
+## 🛠 20 个随包技能
 
 按需加载；技能根优先扫 `$DSH_HOME/skills`，再扫包内 `skills/`，用户同名技能优先。
 
@@ -213,6 +225,7 @@ flowchart LR
 | **密码/协议** | `rea-crypto`、`rea-protocol` |
 | **交付** | `rea-evidence-report`、`rea-annotation` |
 | **授权/互操作** | `rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-patch-and-sign` |
+| **借鉴** | `rea-reference-adoption` |
 
 </details>
 
@@ -242,7 +255,7 @@ flowchart LR
 - **Host**：`index.js` 注册 `rea_workbench` 工具、HTTP API、证据台账、门禁。
 - **Client**：`client.js` 渲染工作台、CFG、档案、证据视图。
 - **Preset**：`cordis.patch.yml` 声明 `rea-reverse` 主模式与叶子执行角色。
-- **Skills**：19 个按需加载的分析流程。
+- **Skills**：20 个按需加载的分析流程。
 
 更多见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 

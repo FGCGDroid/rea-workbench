@@ -349,6 +349,15 @@ check('报告包含段长度与 rwx 权限', async () => {
   assert.match(report.json.markdown, /\| code \| 0x1000 \| 0x1100 \| 256 \| r-x \|/)
 })
 
+check('参考实现报告模板包含许可清单与取舍矩阵', async () => {
+  const report = await post({ op: 'report', template: 'reference', includeFunctions: false, includeStrings: false })
+  assert.equal(report.json.ok, true, report.json.error)
+  assert.match(report.json.markdown, /参考实现与取舍/)
+  assert.match(report.json.markdown, /许可与来源清单/)
+  assert.match(report.json.markdown, /ADOPT \/ ADAPT \/ REIMPLEMENT \/ REJECT/)
+  assert.match(report.json.markdown, /rea-reference-adoption/)
+})
+
 check('未解问题读取与登记', async () => {
   const list = await post({ op: 'unknowns', limit: 10 })
   assert.equal(list.json.ok, true, list.json.error)

@@ -2126,7 +2126,7 @@ function buildReport(state, request) {
   const notes = asString(request.notes).trim()
   const includeFunctions = request.includeFunctions !== false
   const includeStrings = request.includeStrings !== false
-  const template = ['default', 'vuln', 'license', 'feature', 'diff', 'malware'].includes(asString(request.template))
+  const template = ['default', 'vuln', 'license', 'feature', 'diff', 'malware', 'reference'].includes(asString(request.template))
     ? asString(request.template)
     : 'default'
   const templateSuffix = {
@@ -2136,6 +2136,7 @@ function buildReport(state, request) {
     feature: ' — 功能追踪',
     diff: ' — 版本差异',
     malware: ' — 恶意样本',
+    reference: ' — 参考实现与取舍',
   }[template]
   const lines = []
   lines.push(`# REA 逆向分析报告 — ${target.path ? basename(target.path) : (overview.document ?? '未命名目标')}${templateSuffix}`)
@@ -2181,6 +2182,22 @@ function buildReport(state, request) {
       malware: [
         '## 行为与 IOC', '',
         '- 待补充：持久化、网络、文件、进程行为与可检测指标（配合 rea-triage / rea-detection-rules）。', '',
+      ],
+      reference: [
+        '## 许可与来源清单', '',
+        '- 待补充：参考实现与用户目标的 LICENSE/NOTICE、依赖、vendored 代码、资产来源与不确定项（原始文件路径/commit 为证）。', '',
+        '## 参考实现完整逆向', '',
+        '- 待补充：架构、模块、入口、数据流、接口/协议、测试与限制；程序内授权/激活机制交给 rea-license-analysis。', '',
+        '## 与用户目标的对比', '',
+        '- 待补充：能力/架构矩阵、许可/来源矩阵；区分“行为/接口”与“代码/资产”。', '',
+        '## 取舍矩阵', '',
+        '| 候选点 | 决策 | 理由 | 许可证依据 | 义务/风险 | 证据 |',
+        '| --- | --- | --- | --- | --- | --- |',
+        '| 待填写 | ADOPT / ADAPT / REIMPLEMENT / REJECT |  |  |  |  |', '',
+        '## 借鉴与重写计划', '',
+        '- 待补充：先规格/测试再实现、依赖优先、NOTICE/署名、修改点与负责人（配合 rea-reference-adoption）。', '',
+        '## 待法务确认', '',
+        '- 许可证缺失/冲突、copyleft 与分发方式、专利/商标/数据/资产风险。', '',
       ],
     }
     lines.push(...templates[template])
@@ -2742,7 +2759,7 @@ function toolDefinition(ctx, state) {
         port: { type: 'integer', minimum: 1024, maximum: 65535, description: 'proxy_start 的本地监听端口（默认 8080，只绑 127.0.0.1）。' },
         prefix: { type: 'string', description: 'annotate_plan 的命名前缀。' },
         items: { type: 'array', items: { type: 'object', additionalProperties: true }, description: 'annotate_apply 的改名项（address + proposed）。' },
-        template: { type: 'string', enum: ['default', 'vuln', 'license', 'feature', 'diff', 'malware'], description: 'report 的报告模板。' },
+        template: { type: 'string', enum: ['default', 'vuln', 'license', 'feature', 'diff', 'malware', 'reference'], description: 'report 的报告模板；reference 用于参考实现与取舍报告。' },
       },
       required: ['action'],
       additionalProperties: false,

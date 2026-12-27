@@ -1,6 +1,6 @@
 # rea-workbench
 
-> DeepSeek Harness 上的 REA 逆向分析模式与工作台：证据台账、深度覆盖、函数 CFG、作用域授权、代码层门禁、19 个技能。
+> DeepSeek Harness 上的 REA 逆向分析模式与工作台：证据台账、深度覆盖、函数 CFG、作用域授权、代码层门禁、20 个技能。
 > Repo: https://github.com/FGCGDroid/rea-workbench
 
 ## 是什么
@@ -27,7 +27,14 @@
 
 ## 技能
 
-`rea-triage`、`rea-function-analysis`、`rea-string-xrefs`、`rea-call-graph`、`rea-platform-routing`、`rea-annotation`、`rea-runtime`、`rea-evidence-report`、`rea-deep-coverage`、`rea-feature-trace`、`rea-version-compare`、`rea-unknowns-audit`、`rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-crypto`、`rea-protocol`、`rea-patch-and-sign`
+`rea-triage`、`rea-function-analysis`、`rea-string-xrefs`、`rea-call-graph`、`rea-platform-routing`、`rea-annotation`、`rea-runtime`、`rea-evidence-report`、`rea-deep-coverage`、`rea-feature-trace`、`rea-version-compare`、`rea-unknowns-audit`、`rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-crypto`、`rea-protocol`、`rea-patch-and-sign`、`rea-reference-adoption`
+
+## 参考实现与借鉴
+
+- 对 DSH 插件或 GitHub 程序先提取许可证/依赖/NOTICE/资产来源，再做完整逆向，最后与用户目标逐项对比。
+- 取舍按组件做 `ADOPT / ADAPT / REIMPLEMENT / REJECT`，优先级：许可与来源 → 安全边界 → 维护成本 → 功能价值 → 性能。
+- 借鉴行为/接口/规格时优先独立重写或加依赖；不复制许可不兼容的代码、资产或绕过授权校验。许可证结论不是法律意见。
+- 报告模板 `reference` 输出许可清单、逆向、对比矩阵、取舍矩阵与借鉴计划。
 
 ## 安装
 

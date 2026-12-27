@@ -55,6 +55,7 @@
                 - **互操作**：`rea-interop` —— 文件格式、协议、插件 ABI、数据迁移，产出可实现规格，不绕过保护。
                 - **检测规则**：`rea-detection-rules` —— 破解/篡改版 YARA、特征与行为规则，并评估授权方案强度。
                 - **授权范围内的补丁**：`rea-authorized-patching` —— 先读 `rea_workbench action=authorization`；没有有效声明就让用户在工作台“授权范围”里填写，只补声明范围内的自有/开源/书面授权软件。
+                - **参考实现与取舍**：`rea-reference-adoption` —— 先提取许可证/依赖/来源，再完整逆向参考实现，与用户目标逐项对比，输出 Adopt/Adapt/Reimplement/Reject 取舍矩阵与借鉴计划；不复制许可不兼容的代码/资产。
 
                 ## 工具入口
                 - 常规分析用 `rea_workbench` 一个入口：`status / open / overview / procedures / strings / function / xrefs / call_graph / segments / names / bytes / search_bytes / report / close`。它的 `path` 支持绝对路径、相对路径与 PATH 文件名。
@@ -353,4 +354,3 @@
           # 代码层收敛：叶子执行角色看不到写/系统类原生工具。
           - id: rea-tool-policy
             name: 'dsh-rea-workbench/policy'
-

@@ -698,6 +698,17 @@ check('只授权 write 时 system 工具仍被挡住', async () => {
   assert.equal(run.props.disabled, true, 'system 工具在只有 write 授权时不应可运行')
 })
 
+check('报告页包含参考实现与取舍模板', async () => {
+  const tabButton = findButton(tree, 'report')
+  assert.ok(tabButton, '找不到报告标签')
+  tabButton.props.onClick()
+  tree = root()
+  runEffects()
+  const text = collectText(tree)
+  assert.ok(text.includes('reportTemplate'), '报告页应显示报告模板选择')
+  assert.ok(text.includes('tplReference'), '报告模板应包含参考实现与取舍')
+})
+
 let failed = 0
 for (const { label, fn } of checks) {
   try {

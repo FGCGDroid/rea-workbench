@@ -6,7 +6,7 @@
 
 - **逆向分析模式**（`rea-reverse`）：主智能体人设 + 随包技能 + REA 工具。工作流是五段式：分诊 → 地图 → 深挖 → 验证 → 交付；硬约束是“地址/函数名/调用关系必须来自工具结果”，并区分 observed / derived / inferred。
 - **逆向分析执行角色**（`rea-reverse-worker`）：由主会话用 `subagent` 派发的**叶子**角色，只做任务指定的分析（批量静态分析、平台解析、运行时观察），不委派、不做写操作。DSH 的预设声明没有隐藏标记，所以它也会出现在模式列表里——**请不要手动选择它**。
-- **随包技能**：`rea-triage`、`rea-function-analysis`、`rea-string-xrefs`、`rea-call-graph`、`rea-platform-routing`、`rea-annotation`、`rea-runtime`、`rea-evidence-report`、`rea-deep-coverage`、`rea-feature-trace`、`rea-version-compare`、`rea-unknowns-audit`、`rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-crypto`、`rea-protocol`、`rea-patch-and-sign`（19 个）。技能根优先扫 `$DSH_HOME/skills`，再扫包内 `skills/`，用户自己的同名技能优先。
+- **随包技能**：`rea-triage`、`rea-function-analysis`、`rea-string-xrefs`、`rea-call-graph`、`rea-platform-routing`、`rea-annotation`、`rea-runtime`、`rea-evidence-report`、`rea-deep-coverage`、`rea-feature-trace`、`rea-version-compare`、`rea-unknowns-audit`、`rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-crypto`、`rea-protocol`、`rea-patch-and-sign`、`rea-reference-adoption`（20 个）。技能根优先扫 `$DSH_HOME/skills`，再扫包内 `skills/`，用户自己的同名技能优先。
 - **与创造模式的关系**：默认只读；开启时选择能力（`write` / `system` / `network`）、可选目标路径前缀和有效期（默认 30 分钟，自动过期）。改名/注释/书签等写操作、调试器/浏览器/设备等系统操作仍逐次确认；模型不能开启。主模式由 `guard` 对真实 `mcp__rea__*` 写/系统工具做顶层拦截，叶子角色由 `policy` 在作用域内 `restrict` 收敛。
 
 ### 代码层门禁（1.4.6）
@@ -51,7 +51,7 @@
 - **批量分析**：选数量，对前 N 个函数批量取档案（大小、基本块、调用者/被调用者），结果表格化。
 - **批量改名计划**：生成“地址 → 建议名”计划；应用是写操作，需要 `write` 能力 + 逐次确认，走 `set_addresses_names`；结果返回 `undo` / `reversible`，工作台可“撤销上次改名”。
 - **未解问题**：读取 `list_unknowns`，支持登记新问题（question/severity/domain），与证据台账并列；登记属于写操作，需要 `write` 授权与确认。
-- **报告模板**：标准 / 漏洞评估 / 授权机制 / 功能追踪 / 版本差异 / 恶意样本，生成对应骨架并附证据台账。
+- **报告模板**：标准 / 漏洞评估 / 授权机制 / 功能追踪 / 版本差异 / 恶意样本 / 参考实现与取舍，生成对应骨架并附证据台账。
 - **跳转与历史**：标题栏输入 `0x…` 或函数名直达；最近目标保存在本地，空状态可一键重开。
 - **调用图导出**：调用图页可复制 Mermaid 文本。
 - **容器可执行项**：APK/ZIP 概览额外列出 `.so/.dll/.dex/.elf/.exe`，可复制路径后解包单独打开。
@@ -71,6 +71,16 @@
 - 这是范围记录与审计，不是法律证明；真正要证明权利时仍以你手里的授权文件为准。
 
 边界：唯一成品边界见 `cordis.patch.yml` 主智能体「作用域」中的“唯一一条成品边界”；机制分析、互操作与检测不受限。
+
+### 参考实现与取舍
+
+对 DSH 插件或 GitHub 程序做“能不能借鉴、怎么改”的研究时用 `rea-reference-adoption`：
+
+- 先提取参考实现与用户目标的许可证、依赖、NOTICE、vendored 代码、资产来源和 commit；缺许可/冲突/自定义条款标“待法务确认”。
+- 完成参考实现逆向（源码、插件配置、ASAR 或二进制）；程序内授权/激活校验交给 `rea-license-analysis`，不把绕过当借鉴。
+- 做能力/架构矩阵与许可/来源矩阵；对每个候选点分别决策：`ADOPT` / `ADAPT` / `REIMPLEMENT` / `REJECT`。
+- 借鉴行为/接口/规格时优先独立重写或加依赖；保留出处、许可证和修改说明，不复制许可不兼容的代码/资产。
+- 报告页选择 `reference` 模板，或 `rea_workbench action=report template=reference`。
 
 ## 兼容性：红队 / 蓝队模式
 
