@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.1 — 2026-12-27
+
+### 安全 / 修复
+
+- **修复 1.6.0 在 DSH 0.4.0-rc.1 重启后的门禁误判**：真实 `checkGuards(exec)` 按 `exec.agent` 解析守卫层；apply 阶段没有真实 Agent、MCP 工具也可能尚未注册。原“启动前验证”在预设作用域必然失败，导致两道门禁全部 `failed`、预设不可用。现已移除该错误预检。
+- **验证改到真实 Agent 作用域**：apply 阶段挂载并置 `pending`；在 `agent/created` 拿到真实 Agent scope 后，guard 用 `checkGuards({...exec, agent})` 逐个探测固定清单 + 该 Agent 可见的新 REA 工具；restrict 用 `getAll(agent)` 与 `getRegistration(name, agent)` 验证写/系统工具确实不可见（unscoped `getAll()` 不受 preset restrict 影响，不能当验证依据）。`tools/change`（global 监听）时复验并覆盖新注册的 MCP 工具。
+- **移除 `parent` 豁免**：`ToolExecution.parent` 只证明存在嵌套，不证明来源可信（PTC `run_code` 会给任意子调用附 `parent: { token: parent.token, host }`）。现在所有经工具派发管线的写/系统 REA 调用一律拒绝；`rea_workbench` 的合法写通路是直接 `definition.execute`，由工作台创造模式/授权/逐次确认负责，不受守卫影响。
+- **降级行为按实测更正**：主模式 guard 失效降级 `restrict` 后，模型直接调用写/系统 REA 工具被隐藏；但 0.4.0-rc.1 下 `rea_workbench` 内部 invoke 通过 unscoped `get` + `definition.execute` 仍能解析写工具，继续走创造模式确认通道。worker 没有工作台，`restrict` 降级 guard 时顶层写调用被拒。
+- **事务式回滚与阻断**：guard 验证失败先中和（`active=false`）并 dispose 再降级 restrict；policy 的 restrict 验证失败先 dispose 全部 restrict 再降级 guard；撤销失败、两层都失败或注册表读取失败无法降级时写 `failed` 并抛错阻断该 Agent 创建。挂载抛错/无 disposer/部分挂载无法确认时写 `failed` 并阻断预设。
+- **避免误伤内置工具**：派发层 `decide()` 改用 `isGatedRegisteredTool()`，只认 `mcp__rea__*` 与固定清单，不再把 REA 的裸名前缀模式套到 DSH 内置工具上（`load_workspace_dependencies` 不再被 `^load_` 误拦）。
+- **真实环境背书**：新增 `tests/real-dsh-gates.mjs`，直接加载运行中的 `cordis` / `dsh-tools` / `dsh-scope`（真实 `ToolsService`、`NativeToolRegistry`、`checkGuards`、`restrict`、`getAll`、scope 链、事件），覆盖正常 guard/restrict、parent 绕过封堵、先 Agent 后注册工具、两种降级、部分挂载、撤销失败与降级后的工作台内部调用。
+
+### 验证
+
+- host 27/27、client 14/14、preset 12/12、插件单元测试 41/41、真实 DSH 服务集成测试 10/10。
+
 ## 1.6.0 — 2026-12-27
 
 ### 安全

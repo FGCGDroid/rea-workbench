@@ -9,16 +9,19 @@
 - **随包技能**：`rea-triage`、`rea-function-analysis`、`rea-string-xrefs`、`rea-call-graph`、`rea-platform-routing`、`rea-annotation`、`rea-runtime`、`rea-evidence-report`、`rea-deep-coverage`、`rea-feature-trace`、`rea-version-compare`、`rea-unknowns-audit`、`rea-license-analysis`、`rea-interop`、`rea-detection-rules`、`rea-authorized-patching`、`rea-crypto`、`rea-protocol`、`rea-patch-and-sign`、`rea-reference-adoption`（20 个）。技能根优先扫 `$DSH_HOME/skills`，再扫包内 `skills/`，用户自己的同名技能优先。
 - **与创造模式的关系**：默认只读；开启时选择能力（`write` / `system` / `network`）、可选目标路径前缀和有效期（默认 30 分钟，自动过期）。改名/注释/书签等写操作、调试器/浏览器/设备等系统操作仍逐次确认；模型不能开启。主模式由 `guard` 对真实 `mcp__rea__*` 写/系统工具做顶层拦截，叶子角色由 `policy` 在作用域内 `restrict` 收敛。
 
-### 代码层门禁（1.4.6）
+### 代码层门禁（1.6.1）
 
 - `tool-policy.js` 是写/系统工具集合的唯一真源；DSH 实际注册名带 `mcp__rea__` 前缀，判定前先剥前缀，传给 `restrict({ deny })` 的仍是真实公共名。
-- 主模式预设挂 `rea-tool-guard`：模型顶层直呼写/系统原生工具会被拒绝，错误原因带 `[REA_TOOL_GATED]`；经 `rea_workbench` 的授权/确认通路发起的嵌套调用放行。
-- 叶子执行角色预设挂 `rea-tool-policy`：优先按完整公共名清单 `mcp__rea__*` 提前 `restrict`，不依赖预设加载时 `getAll()` 是否能看到继承工具；旧版 DSH 拒绝未注册名字时退回已注册门禁集合。
-- **fail-closed**：guard 挂载失败时降级到 `restrict`（写/系统工具对模型不可见，工作台内部写通路也会被禁用）；policy 的 `restrict` 失败时降级到 guard；guard 与 restrict 都不可用时抛错阻断预设，不再静默放行。
-- **启动前验证**：guard 用 `checkGuards` 探测预期写/系统工具，policy 用 `getAll` 验证写/系统工具已不可见；验证失败先撤销已挂载层，再进入下一级；部分挂载无法撤销时直接阻断。
-- **状态可见**：失败/降级状态通过 `rea_workbench status` / `readiness` 的 `gates` 字段和工作台横幅显示，并写入 `$DSH_HOME/rea-workbench/gate-status.json`。
+- 主模式预设挂 `rea-tool-guard`：经工具派发管线的写/系统原生工具调用被拒，错误原因带 `[REA_TOOL_GATED]`；**带 `parent` 的嵌套调用同样拒绝**（parent 令牌不证明来源可信）。合法写通路是 `rea_workbench` 直接 `definition.execute`，由工作台创造模式/授权/确认门禁负责。
+- 叶子执行角色预设挂 `rea-tool-policy`：按完整公共名清单 `mcp__rea__*` + 当前已注册写/系统 REA 工具下发 `restrict({ deny })`；`deny` 接受任意名字，可覆盖尚未注册的 MCP 工具，新注册的 REA 工具在 `tools/change` 时补入 deny 并复验。
+- **fail-closed 挂载**：apply 阶段挂载失败（抛错、无 disposer、部分挂载无法确认）写 `failed` 并阻断预设；已挂载未验证时状态为 `pending`，不谎报 ok。
+- **真实 Agent 作用域验证**：apply 阶段没有真实 Agent，且 MCP 工具可能尚未注册（DSH 0.4.0-rc.1 实测）。验证推迟到 `agent/created` 与 `tools/change`：guard 用 `checkGuards({...exec, agent})`；restrict 用 `getAll(agent)` + `getRegistration(name, agent)` 确认写/系统工具不可见（unscoped `getAll()` 仍能看到被 restrict 的工具，不能作为验证依据）。
+- **事务式降级**：guard 验证失败 → 中和并 dispose guard → 挂 restrict 并用 Agent 视图复验；policy 的 restrict 验证失败 → dispose 全部 restrict → 挂 guard 并用 `checkGuards(agent)` 复验；撤销失败或两层都失败 → 写 `failed` 并抛错阻断该 Agent 创建。
+- **降级后的实际行为**：主模式降级到 restrict 时，模型直接调用写/系统 REA 工具被隐藏；`rea_workbench` 内部 invoke 仍可通过 unscoped `get` + `definition.execute` 解析写工具，继续受工作台创造模式/授权/确认约束（0.4.0-rc.1 实测）。worker 没有工作台，restrict 降级到 guard 时顶层写调用被拒。
+- **状态可见**：pending / degraded / failed 通过 `rea_workbench status` / `readiness` 的 `gates` 字段和工作台横幅显示，并写入 `$DSH_HOME/rea-workbench/gate-status.json`。
+- **真实环境背书**：`tests/real-dsh-gates.mjs` 直接加载运行中的 `dsh-tools` / `dsh-scope` / `cordis`，覆盖正常 guard/restrict、parent 绕过封堵、新增工具补验、两种降级、部分挂载与撤销失败。
 - `callRea` 中央能力门禁与界面 `invokeTool` 共用同一套能力/到期/目标前缀判定，内部调用也不能绕过。
-- 实测：真实 `rea-reverse` 会话直呼 `mcp__rea__set_comment` 返回 `[REA_TOOL_GATED]`；只读 `mcp__rea__binary_session` 成功；`rea-reverse-worker` 工具列表不再包含写工具。
+- 历史实测（1.4.6 / DSH 0.4.0-alpha.2）：真实 `rea-reverse` 会话直呼 `mcp__rea__set_comment` 返回 `[REA_TOOL_GATED]`；只读 `mcp__rea__binary_session` 成功；`rea-reverse-worker` 工具列表不再包含写工具。1.6.1 的 DSH 0.4.0-rc.1 行为由 `tests/real-dsh-gates.mjs` 的真实服务集成测试背书，真实会话待完整重启后复核。
 
 ### 指令优先级
 
@@ -176,9 +179,10 @@ cordis.patch.yml ──┬─> dsh-rea-workbench (host)        ── rea_workbe
 - `node tests/client-render.mjs`：用极简 React 钩子桩渲染面板，走通“物品栏 → 选工具 → 运行 → 确认”的交互路径。
 - `node tests/preset-yaml.mjs`：校验模式声明（字段、插件 id、agentPreset、叶子约束）、上传版预设的 guard/policy 行、兼容覆盖段与技能 frontmatter。
 - `node --test rea-workbench/test/smoke.test.mjs rea-workbench/test/policy.test.mjs rea-workbench/test/guard.test.mjs`：插件 Host、guard/policy、真实 `mcp__rea__*` 公共名和上传路由。
+- `$env:ELECTRON_RUN_AS_NODE='1'; & "$env:DSH_NODE_EXECUTABLE" tests/real-dsh-gates.mjs`：直接加载运行中的 `dsh-tools` / `dsh-scope` / `cordis` 做真实服务集成测试（需要已安装 DSH Desktop；不进入普通 CI）。
 - `node tools/gen-compat.mjs`：从已安装的红队/蓝队插件重新生成兼容覆盖段（升级它们之后运行）。
 
-以上自动化测试都不触发真实分析；guard/policy 另有真实 DSH 0.4.0-alpha.2 会话实测。
+以上自动化测试都不触发真实分析；`tests/real-dsh-gates.mjs` 用 DSH 0.4.0-rc.1 真实服务验证门禁契约（需要本机安装 DSH，普通 CI 不运行）。
 
 ## 限制
 

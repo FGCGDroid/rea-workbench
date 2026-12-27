@@ -5,7 +5,7 @@
 <br /><br />
 
 <img src="https://img.shields.io/badge/mode-rea--reverse-0ea5e9?style=flat-square" alt="mode" />
-<img src="https://img.shields.io/badge/version-1.6.0-0ea5e9?style=flat-square" alt="version" />
+<img src="https://img.shields.io/badge/version-1.6.1-0ea5e9?style=flat-square" alt="version" />
 <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="license" />
 <img src="https://img.shields.io/badge/DSH-0.2.x-8b5cf6?style=flat-square" alt="DSH" />
 <img src="https://img.shields.io/badge/skills-20-f59e0b?style=flat-square" alt="skills" />
@@ -156,12 +156,15 @@ flowchart LR
 
 - `tool-policy.js` 是写/系统工具集合的唯一真源。
 - 真实注册名是 `mcp__rea__*`；guard / policy 判定前剥离前缀，传给 `restrict` 的 deny 保留真实公共名。
-- 主模式预设挂 `rea-tool-guard`：模型顶层直呼写/系统原生工具会被拒绝并返回 `[REA_TOOL_GATED]`，经 `rea_workbench` 的确认/授权通路放行。
-- 叶子执行角色预设挂 `rea-tool-policy`：优先按完整公共名清单提前 `restrict`，不依赖预设加载时 `getAll()` 是否能看到继承工具；旧版拒绝未注册名字时回退到已注册门禁集合。
+- 主模式预设挂 `rea-tool-guard`：模型经工具派发管线调用写/系统原生工具会被拒绝并返回 `[REA_TOOL_GATED]`（**带 `parent` 的嵌套调用同样拒绝**——parent 令牌不证明来源可信）；合法写通路是 `rea_workbench` 直接取定义调用 `execute()`，由工作台创造模式/授权门禁负责，不受守卫影响。
+- 叶子执行角色预设挂 `rea-tool-policy`：按完整公共名清单 + 当前已注册的写/系统 REA 工具下发 `restrict({deny})`；`deny` 接受任意名字，可覆盖尚未注册的 MCP 工具，新出现的 REA 工具在 `tools/change` 时补入 deny 并复验。
 - `callRea` 中央门禁与界面 `invokeTool` 共用同一套能力判定，内部调用也不能绕过。
-- **挂载失败不静默放行**：guard 失败降级 `restrict`（写/系统工具对模型不可见）；policy 的 `restrict` 失败降级 guard；两层都失败则阻断预设（fail-closed）。
-- **启动前验证与回滚**：guard 用 `checkGuards` 逐个探测预期写/系统工具，policy 用 `getAll` 确认写/系统工具已从可见清单消失；验证失败先撤销已挂载层，再进入下一级；部分挂载无法撤销时直接阻断。
-- **失败状态可见**：`rea_workbench status` / `readiness` 返回 `gates`，工作台顶部横幅显示哪个门禁失败/降级及原因；状态保存在 `$DSH_HOME/rea-workbench/gate-status.json`。
+- **挂载不静默失败**：apply 阶段先挂载并把状态置为 `pending`；mount 抛错/无 disposer/部分挂载无法确认时写 `failed` 并阻断预设（fail-closed），不带着未受保护的状态继续运行。
+- **真实 Agent 作用域验证**（DSH 0.4.0-rc.1 契约）：没有真实 Agent 时 `checkGuards` 看不到预设作用域的 guard，MCP 工具也可能晚于预设挂载才注册。因此验证在 `agent/created` 与 `tools/change` 时进行：guard 用 `checkGuards({...exec, agent})` 逐个探测固定清单 + 该 Agent 可见的新 REA 工具；restrict 用 `getAll(agent)` 与 `getRegistration(name, agent)` 确认写/系统工具确实不可见（unscoped `getAll()` 不受 preset restrict 影响，不能拿它当验证依据）。
+- **事务式降级**：guard 验证失败 → 中和并 dispose guard → 挂 restrict 并用 Agent 视图复验；policy 的 restrict 验证失败 → dispose 全部 restrict → 挂 guard 并用 `checkGuards(agent)` 复验。撤销失败、两层都失败或注册表读取失败且无法降级时写 `failed` 并抛错阻断该 Agent 创建，不静默降级。
+- **降级后的实际行为**：主模式降级到 restrict 时，模型直接调用写/系统 REA 工具被隐藏；`rea_workbench` 的内部 invoke 用 unscoped `get` + `definition.execute` 仍可解析写工具，继续受工作台创造模式/授权/逐次确认约束（0.4.0-rc.1 实测）。叶子角色没有工作台，restrict 降级到 guard 时顶层写调用被拒。
+- **失败状态可见**：`rea_workbench status` / `readiness` 返回 `gates`，工作台顶部横幅显示 pending / degraded / failed 的门禁、模式与原因；状态保存在 `$DSH_HOME/rea-workbench/gate-status.json`。
+- **真实环境背书**：`tests/real-dsh-gates.mjs` 直接加载运行中的 `dsh-tools` / `dsh-scope` / `cordis`，覆盖正常 guard/restrict、parent 绕过封堵、新增工具补验、两种降级、部分挂载与撤销失败。
 - 发布源使用强约束上传版预设，工作台/门禁行随包分发。
 
 ### 函数页：一次拿全
@@ -340,6 +343,7 @@ npm test
 | 套件 | 覆盖 |
 | --- | --- |
 | `tests/host-smoke.mjs` | 工具目录、门禁、授权、台账、CFG、配方、覆盖 |
+| `tests/real-dsh-gates.mjs` | 真实 DSH 服务（dsh-tools/dsh-scope）集成测试：guard/restrict、parent、降级、回滚、新工具补验 |
 | `tests/client-render.mjs` | 面板、证据、分析、CFG、写工具确认 |
 | `tests/preset-yaml.mjs` | YAML、preset、skills frontmatter |
 | `rea-workbench/test/*.test.mjs` | 插件 Host、guard、policy、公共工具名门禁与上传路由 |

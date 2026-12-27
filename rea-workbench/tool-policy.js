@@ -65,10 +65,15 @@ export function publicToolName(name) {
   return name.startsWith(REA_TOOL_PREFIX) ? name : `${REA_TOOL_PREFIX}${name}`
 }
 
-/** 读取 ctx.tools 当前可见的工具名；读不到时抛错，由调用方决定如何 fail-closed。 */
-export function readRegisteredToolNames(tools) {
+/**
+ * 读取 ctx.tools 当前可见的工具名。
+ * - 不传 scope：读 unscoped 视图（用于发现真实注册的 REA 工具集合）；
+ * - 传 agent/scope：读该 Agent 作用域按 restrict 过滤后的视图（用于验证权限确实收紧）。
+ * 读不到时抛错，由调用方决定如何 fail-closed。
+ */
+export function readRegisteredToolNames(tools, scope) {
   const definitions = typeof tools?.getAll === 'function'
-    ? tools.getAll()
+    ? (scope === undefined ? tools.getAll() : tools.getAll(scope))
     : (typeof tools?.definitions === 'function' ? tools.definitions() : [])
   return [...new Set((Array.isArray(definitions) ? definitions : [])
     .map((definition) => definition?.name)

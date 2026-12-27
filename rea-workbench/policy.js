@@ -1,75 +1,29 @@
 /**
- * 预设作用域内的工具收敛（ADR-0007）。
+ * 预设作用域内的工具收敛（叶子执行角色 `preset-rea-reverse-worker`）。
  *
  * ⚠️ 这个入口只应挂进叶子执行角色 `preset-rea-reverse-worker` 的 plugins 列表；
  * 挂在全局层会影响其它预设，挂在主预设会掐断 rea_workbench 的写通路。
  *
- * fail-closed：restrict 挂载并独立验证；失败先回滚，再降级到 guard；
- * 两者都失败或第一级部分挂载无法撤销时，抛错阻断预设。
+ * fail-closed 事务（DSH 0.4.0-rc.1 真实契约）：
+ *   · apply 阶段先挂 restrict（deny 接受任意名字，可覆盖尚未注册的 MCP 工具）；
+ *   · 此时没有真实 Agent、MCP 工具也可能还没注册，所以验证推迟到
+ *     `agent/created`（拿真实 Agent scope）与 `tools/change`（新工具出现）；
+ *   · `getAll(agent)` / `getRegistration(name, agent)` 验证写/系统类 REA 工具
+ *     确实对该 Agent 不可见；restrict 验证失败时先撤销全部 restrict，
+ *     再挂 guard 并用真实 checkGuards 验证；两者都失败则写 failed 并抛错阻止
+ *     该 Agent 创建。
+ *   · 失败状态通过 gate-status.json 与 `rea_workbench status.gates` 可见。
  */
 
-import { mountGuardLayer, mountRestrictLayer } from './guard.js'
-import { setGateStatus } from './gate-status.js'
+import { installGate } from './guard.js'
 
 export const name = 'rea-tool-policy'
 
 /** 硬依赖：没有 ctx.tools 就无从收敛。 */
 export const inject = ['tools']
 
-function messageOf(error) {
-  return error && error.message ? error.message : String(error)
-}
-
 export function apply(ctx) {
-  ctx.effect(() => {
-    if (!ctx.tools) {
-      const reason = '缺少 ctx.tools，无法挂载门禁'
-      setGateStatus('rea-tool-policy', { status: 'failed', mode: 'blocked', reason })
-      throw new Error(`rea-tool-policy: ${reason}；已按 fail-closed 阻断预设`)
-    }
-
-    const restrictResult = mountRestrictLayer(ctx)
-    if (restrictResult.ok) {
-      setGateStatus('rea-tool-policy', {
-        status: 'ok', mode: 'restrict', checked: restrictResult.verified,
-      })
-      ctx.logger?.info?.(
-        'rea-tool-policy: 叶子作业会话已移除 %d 个写/系统类工具并完成独立验证',
-        restrictResult.verified,
-      )
-      return restrictResult.dispose
-    }
-
-    const restrictError = messageOf(restrictResult.error)
-    if (restrictResult.partial || restrictResult.rollbackFailed) {
-      const reason = `restrict 失败且无法安全撤销/确认：${restrictError}`
-      setGateStatus('rea-tool-policy', { status: 'failed', mode: 'blocked', reason })
-      throw new Error(`rea-tool-policy: ${reason}；已按 fail-closed 阻断预设`, { cause: restrictResult.error })
-    }
-
-    ctx.logger?.warn?.(
-      'rea-tool-policy: restrict 收敛/验证失败，降级为 guard（顶层写/系统工具仍被拦截；fail-closed）',
-      restrictResult.error,
-    )
-    const guardResult = mountGuardLayer(ctx)
-    if (guardResult.ok) {
-      setGateStatus('rea-tool-policy', {
-        status: 'degraded',
-        mode: 'guard',
-        reason: `restrict 失败：${restrictError}；已降级 guard（顶层写/系统工具仍被拦截）`,
-        checked: guardResult.checked,
-      })
-      return guardResult.dispose
-    }
-
-    const guardError = messageOf(guardResult.error)
-    const reason = `restrict 失败：${restrictError}；guard 失败：${guardError}`
-    setGateStatus('rea-tool-policy', { status: 'failed', mode: 'blocked', reason })
-    throw new Error(
-      `rea-tool-policy: restrict 与 guard 均失败；已按 fail-closed 阻断预设：${reason}`,
-      { cause: guardResult.error },
-    )
-  })
+  ctx.effect(() => installGate(ctx, { gate: 'rea-tool-policy', primary: 'restrict' }))
 }
 
 export default { name, inject, apply }
