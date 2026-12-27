@@ -10,10 +10,12 @@
  * `restrict.deny` 允许写尚未注册的名字；不能依赖预设加载时的 getAll()，因为
  * 叶子角色此时可能还看不到继承来的 MCP 工具（实测会导致 deny 为空）。
  * 旧版 `restrict` 对未知名字会报错：此时退回"当前真实注册集合"再试一次。
- * 两条路都失败才降级放行，避免阻断预设。
+ * restrict 两条路都失败时降级到 guard（顶层直呼仍被拦截）；guard 也不可用则
+ * 抛错阻断预设。任何失败路径都不再静默放行（fail-closed）。
  */
 
 import { GATED_TOOL_NAMES, REA_TOOL_PREFIX, isGatedTool } from './tool-policy.js'
+import { decide as guardDecide } from './guard.js'
 
 export const name = 'rea-tool-policy'
 
@@ -68,8 +70,25 @@ export function apply(ctx) {
     }
 
     if (result.error) {
-      ctx.logger?.warn?.('rea-tool-policy: 收敛失败，降级为放行（不阻断预设）', result.error)
-      return () => {}
+      // restrict 不可用时退到 guard：虽然不是移除工具，但顶层直呼仍会被拦截。
+      if (typeof ctx.tools.guard === 'function') {
+        try {
+          const dispose = ctx.tools.guard(guardDecide)
+          ctx.logger?.warn?.(
+            'rea-tool-policy: restrict 收敛失败，降级为 guard（顶层写/系统工具仍被拦截；fail-closed）',
+            result.error,
+          )
+          return dispose
+        } catch (guardError) {
+          result = { error: guardError, restrictError: result.error }
+        }
+      } else {
+        result = { error: new Error('ctx.tools.guard 不可用'), restrictError: result.error }
+      }
+      throw new Error(
+        'rea-tool-policy: restrict 与 guard 均不可用；已按 fail-closed 阻断预设',
+        { cause: result.error },
+      )
     }
 
     ctx.logger?.info?.(

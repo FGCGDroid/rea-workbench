@@ -14,7 +14,7 @@
 - `tool-policy.js` 是写/系统工具集合的唯一真源；DSH 实际注册名带 `mcp__rea__` 前缀，判定前先剥前缀，传给 `restrict({ deny })` 的仍是真实公共名。
 - 主模式预设挂 `rea-tool-guard`：模型顶层直呼写/系统原生工具会被拒绝，错误原因带 `[REA_TOOL_GATED]`；经 `rea_workbench` 的授权/确认通路发起的嵌套调用放行。
 - 叶子执行角色预设挂 `rea-tool-policy`：优先按完整公共名清单 `mcp__rea__*` 提前 `restrict`，不依赖预设加载时 `getAll()` 是否能看到继承工具；旧版 DSH 拒绝未注册名字时退回已注册门禁集合。
-- 完整 `restrict` 和回退 `restrict` 都失败时记录 `warn` 并放行，不阻断预设；当前 DSH 0.4.0-alpha.2 实测不会走到该降级路径。
+- **fail-closed**：guard 挂载失败时降级到 `restrict`（写/系统工具对模型不可见，工作台内部写通路也会被禁用）；policy 的 `restrict` 失败时降级到 guard；guard 与 restrict 都不可用时抛错阻断预设，不再静默放行。
 - `callRea` 中央能力门禁与界面 `invokeTool` 共用同一套能力/到期/目标前缀判定，内部调用也不能绕过。
 - 实测：真实 `rea-reverse` 会话直呼 `mcp__rea__set_comment` 返回 `[REA_TOOL_GATED]`；只读 `mcp__rea__binary_session` 成功；`rea-reverse-worker` 工具列表不再包含写工具。
 

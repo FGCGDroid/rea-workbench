@@ -16,8 +16,15 @@ import { GATED_TOOL_NAMES } from '../tool-policy.js'
 
 const makeHost = (options = {}) => {
   const guards = []
+  const restricted = []
   const disposers = []
   const logs = []
+  const definitions = options.definitions ?? [
+    { name: 'mcp__rea__set_comment' },
+    { name: 'mcp__rea__read_bytes' },
+    { name: 'mcp__rea__close_binary' },
+  ]
+  const known = new Set(definitions.map((definition) => definition.name))
   const ctx = {
     effect(fn) {
       const disposer = fn()
@@ -32,6 +39,8 @@ const makeHost = (options = {}) => {
     tools: options.noTools
       ? undefined
       : {
+        getAll() { return definitions },
+        definitions() { return definitions },
         guard(guard) {
           if (options.guardThrows) throw new Error('guard unavailable')
           guards.push(guard)
@@ -40,9 +49,20 @@ const makeHost = (options = {}) => {
             if (index !== -1) guards.splice(index, 1)
           }
         },
+        restrict(filter) {
+          if (options.restrictThrows) throw new Error('restrict unavailable')
+          if (options.rejectUnknown && filter.deny.some((name) => !known.has(name))) {
+            throw new Error('unknown tool in deny')
+          }
+          restricted.push(filter)
+          return () => {
+            const index = restricted.indexOf(filter)
+            if (index !== -1) restricted.splice(index, 1)
+          }
+        },
       },
   }
-  return { ctx, guards, disposers, logs }
+  return { ctx, guards, restricted, disposers, logs }
 }
 
 // ── 纯判定 ────────────────────────────────────────────────
@@ -139,19 +159,40 @@ test('apply 注册的 guard：经它判定与 decide 一致', () => {
   assert.equal(guard({ name: 'list_procedures' }), undefined)
 })
 
-test('apply：guard 挂载失败时降级放行，绝不抛（不阻断预设）', () => {
+test('apply：guard 挂载失败时降级到 restrict，写/系统工具不可见（fail-closed）', () => {
   const host = makeHost({ guardThrows: true })
   assert.doesNotThrow(() => apply(host.ctx))
+  assert.equal(host.guards.length, 0, 'guard 不应被记为挂载成功')
+  assert.equal(host.restricted.length, 1, '应通过 restrict 隐藏写/系统工具')
+  const { deny } = host.restricted[0]
+  assert.ok(deny.includes('mcp__rea__set_comment'))
+  assert.ok(deny.includes('mcp__rea__install_adb_package'))
+  assert.equal(deny.includes('mcp__rea__read_bytes'), false, '只读工具不应被误伤')
+  assert.equal(deny.includes('mcp__rea__close_binary'), false, '清理工具不应被误伤')
   const warned = host.logs.filter(([level]) => level === 'warn')
   assert.equal(warned.length, 1)
-  assert.match(String(warned[0][1]), /降级为放行/)
+  assert.match(String(warned[0][1]), /降级为 restrict/)
+  assert.match(String(warned[0][1]), /fail-closed/)
 })
 
-test('apply：ctx.tools 缺失时降级放行，绝不抛', () => {
-  const host = makeHost({ noTools: true })
+test('apply：旧版 restrict 拒绝未知名字时，退回已注册门禁集合', () => {
+  const host = makeHost({ guardThrows: true, rejectUnknown: true })
   assert.doesNotThrow(() => apply(host.ctx))
+  assert.equal(host.restricted.length, 1)
+  assert.deepEqual(host.restricted[0].deny, ['mcp__rea__set_comment'])
+  const warned = host.logs.filter(([level]) => level === 'warn')
+  assert.ok(warned.length >= 1, '回退应留下 warn')
+})
+
+test('apply：guard 与 restrict 都失败时阻断预设（fail-closed）', () => {
+  const host = makeHost({ guardThrows: true, restrictThrows: true })
+  assert.throws(() => apply(host.ctx), /fail-closed/, '不能静默放行')
+})
+
+test('apply：ctx.tools 缺失时阻断预设（fail-closed）', () => {
+  const host = makeHost({ noTools: true })
+  assert.throws(() => apply(host.ctx), /fail-closed/)
   assert.equal(host.guards.length, 0)
-  assert.equal(host.logs.filter(([level]) => level === 'warn').length, 1)
 })
 
 test('apply：成功时打一条含数量的 info 日志', () => {

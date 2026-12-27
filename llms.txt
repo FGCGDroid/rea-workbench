@@ -23,6 +23,7 @@
 - 创造模式按能力（`write` / `system` / `network`）+ 目标路径前缀 + 有效期（默认 30 分钟）授权；写/系统操作默认拒绝，到期自动失效。
 - 主模式 `rea-tool-guard` 拦截模型顶层直呼写/系统原生工具；叶子角色 `rea-tool-policy` 在作用域内 `restrict` 写/系统工具。
 - 门禁匹配真实公共名 `mcp__rea__*`；`policy` 优先用完整公共名清单提前 deny，旧版不接受未注册名字时回退到已注册集合。
+- 挂载失败不再静默放行：guard 失败降级 `restrict`，policy 的 `restrict` 失败降级 guard；两层都失败则阻断预设（fail-closed）。
 - 创造模式只能由用户在界面开启；模型不能代开或代填授权声明。
 
 ## 技能

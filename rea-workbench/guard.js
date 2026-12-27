@@ -26,7 +26,7 @@
  *   没有 callTool 之类的直调接口，MCP 工具就是注册表工具。见 ADR-0008。
  */
 
-import { GATED_TOOL_NAMES, isGatedTool } from './tool-policy.js'
+import { GATED_TOOL_NAMES, REA_TOOL_PREFIX, isGatedTool } from './tool-policy.js'
 
 export const name = 'rea-tool-guard'
 
@@ -34,6 +34,62 @@ export const name = 'rea-tool-guard'
 export const inject = ['tools']
 
 export const DENIAL_CODE = 'REA_TOOL_GATED'
+
+function publicGatedNames() {
+  return GATED_TOOL_NAMES.map((name) => (
+    name.startsWith(REA_TOOL_PREFIX) ? name : `${REA_TOOL_PREFIX}${name}`
+  )).sort()
+}
+
+/**
+ * guard 挂载失败时的 fail-closed 回退：把写/系统工具从作用域里直接藏掉。
+ * 代价是 rea_workbench 自己的写通路也会被禁，但读写安全边界优先。
+ * 如果连 restrict 也不可用，抛错让预设挂载失败，而不是静默放行。
+ */
+function restrictFallback(ctx) {
+  const tools = ctx.tools
+  const attempt = (deny) => {
+    if (typeof tools.restrict !== 'function') {
+      return { error: new Error('ctx.tools.restrict 不可用') }
+    }
+    try {
+      return { dispose: tools.restrict({ deny }) }
+    } catch (error) {
+      return { error }
+    }
+  }
+
+  let result = attempt(publicGatedNames())
+  if (result.error) {
+    try {
+      const definitions = typeof tools.getAll === 'function'
+        ? tools.getAll()
+        : (typeof tools.definitions === 'function' ? tools.definitions() : [])
+      const names = [...new Set((Array.isArray(definitions) ? definitions : [])
+        .map((definition) => definition?.name)
+        .filter((toolName) => typeof toolName === 'string' && toolName !== ''))]
+      const filtered = names.filter(isGatedTool).sort()
+      if (filtered.length > 0) {
+        const fallback = attempt(filtered)
+        if (!fallback.error) {
+          ctx.logger?.warn?.('rea-tool-guard: 完整 deny 被拒绝，降级到已注册门禁集合', result.error)
+          return fallback.dispose
+        }
+        result = fallback
+      }
+    } catch {
+      /* 保留原始 restrict 错误，继续 fail-closed */
+    }
+  }
+
+  if (result.error) {
+    throw new Error(
+      'rea-tool-guard: guard 挂载失败，且无法降级到 restrict；已按 fail-closed 阻断预设',
+      { cause: result.error },
+    )
+  }
+  return result.dispose
+}
 
 /**
  * 纯判定函数（可独立测试，不依赖 ctx）。
@@ -60,6 +116,9 @@ export function decide(execution) {
 
 export function apply(ctx) {
   ctx.effect(() => {
+    if (!ctx.tools) {
+      throw new Error('rea-tool-guard: 缺少 ctx.tools，无法挂载门禁；已按 fail-closed 阻断预设')
+    }
     try {
       const dispose = ctx.tools.guard(decide)
       ctx.logger?.info?.(
@@ -68,9 +127,12 @@ export function apply(ctx) {
       )
       return dispose
     } catch (error) {
-      // 安全增强失败时宁可不生效，也不能让用户开不出会话
-      ctx.logger?.warn?.('rea-tool-guard: 挂载失败，降级为放行（不阻断预设）', error)
-      return () => {}
+      // 不再静默放行：guard 不可用时退到 restrict；restrict 也不可用就阻断预设。
+      ctx.logger?.warn?.(
+        'rea-tool-guard: guard 挂载失败，降级为 restrict（写/系统工具对模型不可见；fail-closed）',
+        error,
+      )
+      return restrictFallback(ctx)
     }
   })
 }

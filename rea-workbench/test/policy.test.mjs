@@ -4,7 +4,7 @@
  * 重点不是"能跑"，而是：
  *   - 完整公共名清单（mcp__rea__*）必须提前进入 deny，不能依赖预设加载时的 getAll()；
  *   - 旧版 restrict 拒绝未知名字时要回退到已注册集合；
- *   - 两条路都失败才降级放行，绝不能让预设挂掉。
+ *   - restrict 两条路都失败时降级到 guard；guard 也失败则阻断预设（fail-closed）。
  */
 
 import test from 'node:test'
@@ -14,8 +14,9 @@ import { apply, inject, name } from '../policy.js'
 import { CLEANUP_TOOLS, GATED_TOOL_NAMES, WRITE_TOOLS, isGatedTool } from '../tool-policy.js'
 
 /** 最小 Host ctx 替身 */
-const makeHost = (definitions, { restrictThrows = false, rejectUnknown = false } = {}) => {
+const makeHost = (definitions, { restrictThrows = false, rejectUnknown = false, guardThrows = false } = {}) => {
   const restricted = []
+  const guards = []
   const warned = []
   const infoed = []
   const disposers = []
@@ -55,10 +56,18 @@ const makeHost = (definitions, { restrictThrows = false, rejectUnknown = false }
         restricted.push(filter)
         return () => { lifted += 1 }
       },
+      guard(guard) {
+        if (guardThrows) throw new Error('guard unavailable')
+        guards.push(guard)
+        return () => {
+          const index = guards.indexOf(guard)
+          if (index !== -1) guards.splice(index, 1)
+        }
+      },
     },
   }
 
-  return { ctx, restricted, warned, infoed, disposers, get lifted() { return lifted } }
+  return { ctx, restricted, guards, warned, infoed, disposers, get lifted() { return lifted } }
 }
 
 test('插件元数据：名称与硬依赖', () => {
@@ -142,11 +151,18 @@ test('注册表读不到时：仍按固定清单收敛，不阻断预设', () =>
   assert.ok(host.warned.length >= 1, '应留下 warn 以便排查')
 })
 
-test('restrict 抛错时：降级放行，不阻断预设', () => {
+test('restrict 抛错时：降级到 guard，顶层写/系统工具仍被拦截', () => {
   const host = makeHost([{ name: 'set_comment' }], { restrictThrows: true })
   assert.doesNotThrow(() => apply(host.ctx))
   assert.equal(host.restricted.length, 0, '抛错时不应记录成功')
+  assert.equal(host.guards.length, 1, '应注册 guard 作为 fail-closed 回退')
+  assert.ok(host.guards[0]({ name: 'mcp__rea__set_comment' }), '顶层直呼应被 guard 拦截')
   assert.ok(host.warned.length >= 1, '应留下 warn 以便排查')
+})
+
+test('restrict 与 guard 都失败时：阻断预设（fail-closed）', () => {
+  const host = makeHost([{ name: 'set_comment' }], { restrictThrows: true, guardThrows: true })
+  assert.throws(() => apply(host.ctx), /fail-closed/, '不能静默放行')
 })
 
 test('收敛返回的 disposer 真的能撤销', () => {

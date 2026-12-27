@@ -5,7 +5,7 @@
 <br /><br />
 
 <img src="https://img.shields.io/badge/mode-rea--reverse-0ea5e9?style=flat-square" alt="mode" />
-<img src="https://img.shields.io/badge/version-1.5.0-0ea5e9?style=flat-square" alt="version" />
+<img src="https://img.shields.io/badge/version-1.5.1-0ea5e9?style=flat-square" alt="version" />
 <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="license" />
 <img src="https://img.shields.io/badge/DSH-0.2.x-8b5cf6?style=flat-square" alt="DSH" />
 <img src="https://img.shields.io/badge/skills-20-f59e0b?style=flat-square" alt="skills" />
@@ -159,6 +159,7 @@ flowchart LR
 - 主模式预设挂 `rea-tool-guard`：模型顶层直呼写/系统原生工具会被拒绝并返回 `[REA_TOOL_GATED]`，经 `rea_workbench` 的确认/授权通路放行。
 - 叶子执行角色预设挂 `rea-tool-policy`：优先按完整公共名清单提前 `restrict`，不依赖预设加载时 `getAll()` 是否能看到继承工具；旧版拒绝未注册名字时回退到已注册门禁集合。
 - `callRea` 中央门禁与界面 `invokeTool` 共用同一套能力判定，内部调用也不能绕过。
+- **挂载失败不静默放行**：guard 失败降级 `restrict`（写/系统工具对模型不可见）；policy 的 `restrict` 失败降级 guard；两层都失败则阻断预设（fail-closed）。
 - 发布源使用强约束上传版预设，工作台/门禁行随包分发。
 
 ### 函数页：一次拿全
